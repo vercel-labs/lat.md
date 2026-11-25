@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-/** Find the nearest ancestor containing the project's lat.md directory. */
+/** Find the nearest lat.md directory, stopping at the enclosing Git root. */
 export function findLatticeDir(from?: string): string | null {
   let dir = resolve(from ?? process.cwd());
   while (true) {
@@ -9,6 +9,8 @@ export function findLatticeDir(from?: string): string | null {
     if (existsSync(candidate) && statSync(candidate).isDirectory()) {
       return candidate;
     }
+    // Git uses a .git file for linked worktrees and submodules.
+    if (existsSync(join(dir, '.git'))) return null;
     const parent = dirname(dir);
     if (parent === dir) return null;
     dir = parent;

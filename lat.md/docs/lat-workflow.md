@@ -19,6 +19,18 @@ The exact hooks vary. Claude Code and Codex receive prompt-time context and comp
 
 Follow the activation instructions printed by `lat init` so the installed integration can run. You can rerun setup to refresh it after upgrading Lat. See [[cli#init|agent setup details]] for the configuration installed for each agent.
 
+## Workspace members
+
+Run `lat init packages/api` from the Git root to initialize a vault and configure agents for that member. Its agent tools and hooks use the member vault when the client runs them from the member.
+
+When you select agents during member setup, Lat lists that member in a short block in the Git-root `AGENTS.md`. Agents opened at the root use it to identify affected members, read each member's guide, and select its vault with `--dir`. The block also covers searching, updating, and checking a vault when its member guide is absent.
+
+Rerun setup with agents selected for each existing member to populate the list. If a vault has moved from the Git root into a member, review the former root-vault instructions and remove any that no longer apply.
+
+For Claude Code, Codex, Cursor, and VS Code Copilot, member init also registers an MCP server for the member in the client's root configuration. These registrations use `--dir` to select the member and stay local to the checkout. Lat preserves tracked root configuration, and agent hooks are installed in the member.
+
+For clients that load instructions through another file, reference the Git-root `AGENTS.md` from your existing setup. The CLI is also available from the root with `lat --dir packages/api search "<task>"` and `lat --dir packages/api check`.
+
 ## Guide a specific task
 
 Work with your agent as usual. You can still point it to a particular section or remind it to consult Lat when you want to emphasize a constraint or redirect its attention.

@@ -16,7 +16,13 @@ import {
   type LatCommandStyle,
 } from './agent-setup.js';
 import { projectWritePath, writeProjectFile } from '@lat.md/core/project-write';
-import { existsSync, cpSync, mkdirSync, readFileSync } from 'node:fs';
+import {
+  existsSync,
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { styleText } from 'node:util';
@@ -40,6 +46,13 @@ import { getLocalVersion, fetchLatestVersion } from '../version.js';
 import { selectMenu, type SelectOption } from '@lat.md/core/cli/select-menu';
 import { checklistMenu } from './checklist-menu.js';
 import { readInitAgents, writeInitAgents } from './init-preferences.js';
+import { memberMcpName, writeMcpServer, type McpConfig } from './mcp-config.js';
+import {
+  findInitWorktree,
+  withLocalWorktreeConfig,
+  withWorktreeAgentsLock,
+  writeWorkspaceInstructions,
+} from './workspace-init.js';
 
 export {
   removeLatStopHooks,
@@ -324,6 +337,47 @@ export function ensureLatLocalConfigIgnored(latDir: string): void {
   writeProjectFile(root, path, `${prefix}${entry}\n`);
 }
 
+async function setupWorkspaceMcp(
+  root: string,
+  project: string,
+  configs: McpConfig[],
+  style: LatCommandStyle,
+): Promise<void> {
+  if (!configs.length) return;
+  const member = realpathSync.native(project);
+  const name = memberMcpName(root, member);
+  try {
+    await withLocalWorktreeConfig(root, (permit) =>
+      withWorktreeAgentsLock(root, () => {
+        for (const config of configs) {
+          const path = join(root, config.path);
+          try {
+            if (
+              permit(path) &&
+              writeMcpServer(root, config, name, style, member)
+            ) {
+              console.log(
+                styleText(
+                  'green',
+                  `Registered ${name} in Git-root ${config.path}`,
+                ),
+              );
+            }
+          } catch (error) {
+            console.error(
+              `Warning: Could not update ${path}: ${(error as Error).message}`,
+            );
+          }
+        }
+      }),
+    );
+  } catch (error) {
+    console.error(
+      `Warning: Could not configure Git-root MCP servers: ${(error as Error).message}`,
+    );
+  }
+}
+
 export async function initCmd(
   targetDir?: string,
   options: { experimental?: boolean } = {},
@@ -536,13 +590,30 @@ export async function initCmd(
     }
 
     const fileHashes: Record<string, string> = {};
+    const worktree =
+      anySelected || commitHooks || workflowChanged
+        ? findInitWorktree(root)
+        : null;
+    const withSharedConfig =
+      worktree && !worktree.isMember
+        ? <T>(edit: () => T | Promise<T>) =>
+            withWorktreeAgentsLock(worktree.root, edit, {
+              allowReadOnlyGitDir: true,
+            })
+        : undefined;
+    const setupOptions = {
+      ask,
+      style: commandStyle,
+      workflow,
+      withSharedConfig,
+    };
     if (commitHooks || workflowChanged) {
       await refreshUnselectedAgentIntegrations(
         root,
         latDir,
         selectedAgents,
         fileHashes,
-        { ask, style: commandStyle, workflow },
+        setupOptions,
       );
     }
 
@@ -551,11 +622,30 @@ export async function initCmd(
       console.log(`\nGit pre-commit: ${gitHook.status}. ${gitHook.detail}`);
     }
 
-    await setupAgentIntegrations(root, latDir, selectedAgents, fileHashes, {
-      ask,
-      style: commandStyle,
-      workflow,
-    });
+    const configs = await setupAgentIntegrations(
+      root,
+      latDir,
+      selectedAgents,
+      fileHashes,
+      setupOptions,
+    );
+    if (worktree?.isMember && anySelected) {
+      await setupWorkspaceMcp(worktree.root, root, configs, commandStyle);
+      try {
+        if (await writeWorkspaceInstructions(worktree.root, root)) {
+          console.log(
+            styleText(
+              'green',
+              'Updated member guidance in the Git-root AGENTS.md',
+            ),
+          );
+        }
+      } catch (error) {
+        console.error(
+          `Warning: Could not update Git-root instructions at ${join(worktree.root, 'AGENTS.md')}: ${(error as Error).message}`,
+        );
+      }
+    }
 
     // Stamp the version even when setup completed without selecting an agent.
     writeInitMeta(
@@ -580,6 +670,7 @@ export async function initCmd(
       styleText('green', 'Done!') +
         ' Run ' +
         styleText('cyan', 'lat check') +
+        (root === process.cwd() ? '' : ` from ${root}`) +
         ' to validate your setup.',
     );
 

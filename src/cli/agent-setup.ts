@@ -1,9 +1,10 @@
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { styleText } from 'node:util';
 import {
   contentHash,
+  isGitWorktree,
   readFileHash,
   type InitValidation,
 } from '@lat.md/core/init-version';
@@ -17,7 +18,7 @@ import {
   readOpenCodePluginTemplate,
   readSkillTemplate,
 } from './gen.js';
-import { setupMcp } from './mcp-config.js';
+import { writeMcpServer, type McpConfig } from './mcp-config.js';
 
 // ── Binary resolution ────────────────────────────────────────────────
 
@@ -36,6 +37,7 @@ type AgentSetupOptions = {
   ask: (message: string) => Promise<boolean>;
   style: LatCommandStyle;
   workflow: Workflow;
+  withSharedConfig?: <T>(edit: () => T | Promise<T>) => Promise<T>;
 };
 
 /** Return the lat binary string for the given command style. */
@@ -197,7 +199,6 @@ export function syncLatHooks(
 
 export function ensureGitignored(root: string, entry: string): void {
   const gitignorePath = projectWritePath(root, join(root, '.gitignore'));
-  const gitDir = join(root, '.git');
 
   // Check if already ignored
   if (existsSync(gitignorePath)) {
@@ -211,9 +212,10 @@ export function ensureGitignored(root: string, entry: string): void {
 
   // Skip if the entry is already tracked in git — adding it to .gitignore
   // would have no effect and confuse the user.
-  if (existsSync(gitDir)) {
+  const inWorktree = isGitWorktree(root);
+  if (inWorktree) {
     try {
-      const result = execSync(`git ls-files "${entry}"`, {
+      const result = execFileSync('git', ['ls-files', '--', entry], {
         cwd: root,
         encoding: 'utf-8',
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -239,7 +241,7 @@ export function ensureGitignored(root: string, entry: string): void {
     if (!content.endsWith('\n')) content += '\n';
     writeProjectFile(root, gitignorePath, content + entry + '\n');
     console.log(styleText('green', `  Added ${entry}`) + ' to .gitignore');
-  } else if (existsSync(gitDir)) {
+  } else if (inWorktree) {
     // Create .gitignore with the entry
     writeProjectFile(root, gitignorePath, entry + '\n');
     console.log(styleText('green', `  Created .gitignore`) + ` with ${entry}`);
@@ -487,17 +489,19 @@ async function setupAgentsMd(
   latDir: string,
   template: string,
   hashes: Record<string, string>,
-  ask: (message: string) => Promise<boolean>,
+  { ask, withSharedConfig }: AgentSetupOptions,
 ): Promise<void> {
-  const hash = await appendTemplateSection(
-    root,
-    latDir,
-    'AGENTS.md',
-    template,
-    'AGENTS.md',
-    '',
-    ask,
-  );
+  const edit = () =>
+    appendTemplateSection(
+      root,
+      latDir,
+      'AGENTS.md',
+      template,
+      'AGENTS.md',
+      '',
+      ask,
+    );
+  const hash = await (withSharedConfig ? withSharedConfig(edit) : edit());
   if (hash) hashes['AGENTS.md'] = hash;
 }
 
@@ -553,11 +557,6 @@ async function setupClaudeCode(
 
   // Ensure .claude is gitignored (settings contain local absolute paths)
   ensureGitignored(root, '.claude');
-
-  setupMcp(root, '.mcp.json', style, 'mcpServers');
-
-  // Ensure .mcp.json is gitignored (it contains local absolute paths)
-  ensureGitignored(root, '.mcp.json');
 }
 
 function syncCursorHooks(
@@ -603,8 +602,6 @@ async function setupCursor(
 
   syncCursorHooks(root, style, workflow);
 
-  setupMcp(root, '.cursor/mcp.json', style, 'mcpServers');
-
   // Ensure .cursor is gitignored (hooks and MCP config may contain local paths)
   ensureGitignored(root, '.cursor');
 
@@ -622,7 +619,7 @@ async function setupCopilot(
   root: string,
   latDir: string,
   hashes: Record<string, string>,
-  { ask, style }: AgentSetupOptions,
+  { ask }: AgentSetupOptions,
 ): Promise<void> {
   // .github/copilot-instructions.md — append-mode with markers
   const hash = await appendTemplateSection(
@@ -635,8 +632,6 @@ async function setupCopilot(
     ask,
   );
   if (hash) hashes['.github/copilot-instructions.md'] = hash;
-
-  setupMcp(root, '.vscode/mcp.json', style, 'servers');
 
   // .agents/skills/lat-md/SKILL.md — skill for authoring lat.md files
   await writeAgentsSkill(root, latDir, hashes, ask);
@@ -785,8 +780,6 @@ async function setupCodex(
         : ' synced (UserPromptSubmit; legacy Stop removed)'),
   );
 
-  setupMcp(root, '.codex/config.toml', style);
-
   // Ensure .codex is gitignored (config contains local absolute paths)
   ensureGitignored(root, '.codex');
 
@@ -822,13 +815,38 @@ async function setupCodex(
   );
 }
 
-const agents = [
-  { label: 'Claude Code', value: 'claude', setup: setupClaudeCode },
+const agents: {
+  label: string;
+  value: string;
+  setup: typeof setupClaudeCode;
+  mcp?: McpConfig;
+}[] = [
+  {
+    label: 'Claude Code',
+    value: 'claude',
+    setup: setupClaudeCode,
+    mcp: { path: '.mcp.json', key: 'mcpServers' },
+  },
   { label: 'Pi', value: 'pi', setup: setupPi },
-  { label: 'Cursor', value: 'cursor', setup: setupCursor },
-  { label: 'VS Code Copilot', value: 'copilot', setup: setupCopilot },
+  {
+    label: 'Cursor',
+    value: 'cursor',
+    setup: setupCursor,
+    mcp: { path: '.cursor/mcp.json', key: 'mcpServers' },
+  },
+  {
+    label: 'VS Code Copilot',
+    value: 'copilot',
+    setup: setupCopilot,
+    mcp: { path: '.vscode/mcp.json', key: 'servers' },
+  },
   { label: 'OpenCode', value: 'opencode', setup: setupOpenCode },
-  { label: 'Codex', value: 'codex', setup: setupCodex },
+  {
+    label: 'Codex',
+    value: 'codex',
+    setup: setupCodex,
+    mcp: { path: '.codex/config.toml' },
+  },
 ];
 
 export const agentChoices = agents.map(({ label, value }) => ({
@@ -842,22 +860,33 @@ export async function setupAgentIntegrations(
   selected: string[],
   hashes: Record<string, string>,
   options: AgentSetupOptions,
-): Promise<void> {
-  if (!selected.length) return;
+): Promise<McpConfig[]> {
+  if (!selected.length) return [];
   console.log('');
-  await setupAgentsMd(
-    root,
-    latDir,
-    readAgentsTemplate(root),
-    hashes,
-    options.ask,
-  );
-  for (const { label, value, setup } of agents) {
+  await setupAgentsMd(root, latDir, readAgentsTemplate(root), hashes, options);
+  const { style, withSharedConfig } = options;
+  const configs: McpConfig[] = [];
+  for (const { label, value, setup, mcp } of agents) {
     if (!selected.includes(value)) continue;
     console.log('');
     console.log(styleText('bold', `Setting up ${label}...`));
     await setup(root, latDir, hashes, options);
+    if (mcp) {
+      const write = () => writeMcpServer(root, mcp, 'lat', style);
+      const added = withSharedConfig ? await withSharedConfig(write) : write();
+      console.log(
+        styleText(
+          'green',
+          added
+            ? `  MCP server registered in ${mcp.path}`
+            : '  MCP server already configured',
+        ),
+      );
+      if (value === 'claude') ensureGitignored(root, mcp.path);
+      configs.push(mcp);
+    }
   }
+  return configs;
 }
 
 export async function refreshUnselectedAgentIntegrations(
@@ -865,8 +894,9 @@ export async function refreshUnselectedAgentIntegrations(
   latDir: string,
   selectedAgents: string[],
   hashes: Record<string, string>,
-  { ask, style, workflow }: AgentSetupOptions,
+  options: AgentSetupOptions,
 ): Promise<void> {
+  const { ask, style, workflow } = options;
   for (const [selected, agent, path] of [
     [selectedAgents.includes('claude'), 'claude', '.claude/settings.json'],
     [selectedAgents.includes('codex'), 'codex', '.codex/hooks.json'],
@@ -925,7 +955,13 @@ export async function refreshUnselectedAgentIntegrations(
     selectedAgents.length === 0 &&
     existsSync(projectWritePath(root, join(root, 'AGENTS.md')))
   ) {
-    await setupAgentsMd(root, latDir, readAgentsTemplate(root), hashes, ask);
+    await setupAgentsMd(
+      root,
+      latDir,
+      readAgentsTemplate(root),
+      hashes,
+      options,
+    );
   }
 
   for (const [selected, path, read, templateName] of [
