@@ -13,7 +13,6 @@ import {
   resolveLatBin,
   setupAgentIntegrations,
   type Workflow,
-  type LatCommandStyle,
 } from './agent-setup.js';
 import { projectWritePath, writeProjectFile } from '@lat.md/core/project-write';
 import { existsSync, cpSync, mkdirSync, readFileSync } from 'node:fs';
@@ -39,7 +38,13 @@ import {
 import { getLocalVersion, fetchLatestVersion } from '../version.js';
 import { selectMenu, type SelectOption } from '@lat.md/core/cli/select-menu';
 import { checklistMenu } from './checklist-menu.js';
-import { readInitAgents, writeInitAgents } from './init-preferences.js';
+import {
+  readInitPreferences,
+  writeInitPreferences,
+  type EmbeddingBackend,
+  type LatCommandStyle,
+} from '@lat.md/core/init-preferences';
+import { findCheckout, registerWorktreeSetup } from './worktree-setup.js';
 
 export {
   removeLatStopHooks,
@@ -68,8 +73,6 @@ async function confirm(
 }
 
 // ── Embedding setup ─────────────────────────────────────────────────
-
-type EmbeddingBackend = 'local' | 'remote';
 
 async function readStoredEmbeddingModel(
   latDir: string,
@@ -144,7 +147,8 @@ async function setupEmbeddingsForInit(
   latDir: string,
   interactive: boolean,
   configureDefault: boolean,
-): Promise<void> {
+  configuredBackend?: EmbeddingBackend,
+): Promise<EmbeddingBackend | undefined> {
   let key: string | undefined;
   let remoteModel: string | null = null;
   try {
@@ -178,9 +182,8 @@ async function setupEmbeddingsForInit(
       ? 'local'
       : 'remote'
     : null;
-  const existingBackend: EmbeddingBackend | null = repoIsLocal
-    ? 'local'
-    : storedBackend;
+  const existingBackend =
+    configuredBackend ?? (repoIsLocal ? 'local' : storedBackend);
 
   // Fresh/outdated non-interactive setups default local. Current non-interactive
   // setups preserve their backend. Only a TTY presents and applies a key choice.
@@ -224,7 +227,7 @@ async function setupEmbeddingsForInit(
     backend = selected as EmbeddingBackend;
     setRepoEmbedding(latDir, backend === 'local' ? 'local' : null);
     configuredNow = true;
-  } else if (configureDefault && !workingHosted) {
+  } else if (configureDefault && !workingHosted && !configuredBackend) {
     backend = 'local';
     setRepoEmbedding(latDir, 'local');
     configuredNow = true;
@@ -265,6 +268,7 @@ async function setupEmbeddingsForInit(
     storedModel,
     interactive,
   );
+  return backend;
 }
 
 // ── Post-onboarding guidance ─────────────────────────────────────────
@@ -324,10 +328,27 @@ export function ensureLatLocalConfigIgnored(latDir: string): void {
   writeProjectFile(root, path, `${prefix}${entry}\n`);
 }
 
+export type InitOptions = {
+  experimental?: boolean;
+  publishWorktreeDefaults?: boolean;
+  fromWorktreeDefaults?: boolean;
+};
+
 export async function initCmd(
   targetDir?: string,
-  options: { experimental?: boolean } = {},
+  options: InitOptions = {},
 ): Promise<void> {
+  const root = resolve(targetDir ?? process.cwd());
+  if (options.fromWorktreeDefaults) {
+    if (options.experimental || options.publishWorktreeDefaults) {
+      throw new Error(
+        '--from-worktree-defaults applies an existing setup. Run the other init options separately.',
+      );
+    }
+    const { applyWorktreeDefaults } = await import('./worktree-setup.js');
+    process.exitCode = await applyWorktreeDefaults(root);
+    return;
+  }
   console.log(styleText('cyan', readLogo()));
   // Upfront version check — let the user upgrade before proceeding
   process.stdout.write(styleText('dim', 'Checking latest version...'));
@@ -350,7 +371,6 @@ export async function initCmd(
     console.log(' ' + styleText('green', `latest version is used (${local})`));
   }
 
-  const root = resolve(targetDir ?? process.cwd());
   const latDir = join(root, 'lat.md');
   projectWritePath(root, latDir);
   const storedInitVersion = readInitVersion(latDir);
@@ -404,14 +424,16 @@ export async function initCmd(
     ensureLatLocalConfigIgnored(latDir);
     ensureGitignored(root, '.lat-build');
 
+    const preferences = readInitPreferences(latDir);
     // Step 2: Configure fresh/outdated setups, ask interactive users about an
     // available key, and offer to rebuild an index whose backend differs. This
     // happens before agent selection so "no agents" still completes it.
-    await setupEmbeddingsForInit(
+    const embedding = await setupEmbeddingsForInit(
       root,
       latDir,
       interactive,
       storedInitVersion === null || storedInitVersion < INIT_VERSION,
+      preferences.embedding,
     );
 
     if (options.experimental) {
@@ -480,17 +502,14 @@ export async function initCmd(
     const selectedAgents = await checklistMenu(
       agentChoices,
       'Which coding agents do you use?',
-      readInitAgents(latDir),
+      preferences.agents ?? [],
     );
 
     const anySelected = selectedAgents.length > 0;
-    const needsLatCommand = agentChoices.some(({ value }) =>
-      selectedAgents.includes(value),
-    );
 
     // Step 4: How should agents run lat?
-    let commandStyle: LatCommandStyle = 'local';
-    if (anySelected && needsLatCommand && interactive) {
+    let commandStyle: LatCommandStyle = preferences.command ?? 'local';
+    if (anySelected && interactive) {
       console.log('');
       const localBin = resolveLatBin();
       const styleOptions: SelectOption[] = [
@@ -501,7 +520,9 @@ export async function initCmd(
       const styleChoice = await selectMenu(
         styleOptions,
         'How should agents run lat?',
-        0,
+        preferences.command
+          ? styleOptions.findIndex(({ value }) => value === preferences.command)
+          : 0,
       );
       if (!styleChoice) {
         console.log('Aborted.');
@@ -563,7 +584,37 @@ export async function initCmd(
       fileHashes,
       workflow === 'stable' ? undefined : workflow,
     );
-    if (interactive) writeInitAgents(latDir, selectedAgents);
+    if (interactive) {
+      writeInitPreferences(latDir, {
+        agents: selectedAgents,
+        command: anySelected ? commandStyle : undefined,
+      });
+    }
+
+    const checkout = findCheckout(root);
+    if (!checkout && options.publishWorktreeDefaults) {
+      throw new Error('--publish-worktree-defaults requires a Git worktree.');
+    }
+    if (checkout) {
+      try {
+        await registerWorktreeSetup(
+          checkout,
+          root,
+          {
+            agents: interactive ? selectedAgents : (preferences.agents ?? []),
+            command: commandStyle,
+            experiments: readExperiments(root),
+            embedding: embedding ?? preferences.embedding ?? 'local',
+          },
+          options.publishWorktreeDefaults ?? false,
+        );
+      } catch (error) {
+        if (options.publishWorktreeDefaults) throw error;
+        console.error(
+          `Warning: could not register Lat worktree setup. Run lat init to retry. ${(error as Error).message}`,
+        );
+      }
+    }
 
     if (!anySelected) {
       console.log('');
@@ -580,6 +631,7 @@ export async function initCmd(
       styleText('green', 'Done!') +
         ' Run ' +
         styleText('cyan', 'lat check') +
+        (root === process.cwd() ? '' : ` from ${root}`) +
         ' to validate your setup.',
     );
 

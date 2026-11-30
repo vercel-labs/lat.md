@@ -33,6 +33,7 @@ Shared patterns for writing and organizing tests in this project.
 - [[section]] — getSection core function and formatSectionOutput formatter
 - [[hook]] — Lifecycle hook context injection, conditional continuation, and setup merging
 - [[init]] — Initialization defaults for local-first semantic search
+- [[worktrees]] — Automatic setup, recovery, and hooks for linked Git worktrees
 - [[config]] — User-level configuration and repository embedding preference persistence
 - [[ts-fallback]] — Pure-TypeScript code-ref scanner fallback without ripgrep
 - [[swift-source-parser]] — Swift source declarations, deep links, and code-reference scanning

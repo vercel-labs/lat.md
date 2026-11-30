@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { styleText } from 'node:util';
@@ -18,6 +18,8 @@ import {
   readSkillTemplate,
 } from './gen.js';
 import { setupMcp } from './mcp-config.js';
+import type { LatCommandStyle } from '@lat.md/core/init-preferences';
+import { isGitWorktree } from './git-hook-install.js';
 
 // ── Binary resolution ────────────────────────────────────────────────
 
@@ -31,11 +33,12 @@ export function resolveLatBin(): string {
 
 // ── Command style ───────────────────────────────────────────────────
 
-export type LatCommandStyle = 'global' | 'local' | 'npx';
+type SetupPermission = (path: string) => boolean;
 type AgentSetupOptions = {
   ask: (message: string) => Promise<boolean>;
   style: LatCommandStyle;
   workflow: Workflow;
+  permit?: SetupPermission;
 };
 
 /** Return the lat binary string for the given command style. */
@@ -197,7 +200,6 @@ export function syncLatHooks(
 
 export function ensureGitignored(root: string, entry: string): void {
   const gitignorePath = projectWritePath(root, join(root, '.gitignore'));
-  const gitDir = join(root, '.git');
 
   // Check if already ignored
   if (existsSync(gitignorePath)) {
@@ -211,9 +213,10 @@ export function ensureGitignored(root: string, entry: string): void {
 
   // Skip if the entry is already tracked in git — adding it to .gitignore
   // would have no effect and confuse the user.
-  if (existsSync(gitDir)) {
+  const inWorktree = isGitWorktree(root);
+  if (inWorktree) {
     try {
-      const result = execSync(`git ls-files "${entry}"`, {
+      const result = execFileSync('git', ['ls-files', '--', entry], {
         cwd: root,
         encoding: 'utf-8',
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -239,7 +242,7 @@ export function ensureGitignored(root: string, entry: string): void {
     if (!content.endsWith('\n')) content += '\n';
     writeProjectFile(root, gitignorePath, content + entry + '\n');
     console.log(styleText('green', `  Added ${entry}`) + ' to .gitignore');
-  } else if (existsSync(gitDir)) {
+  } else if (inWorktree) {
     // Create .gitignore with the entry
     writeProjectFile(root, gitignorePath, entry + '\n');
     console.log(styleText('green', `  Created .gitignore`) + ` with ${entry}`);
@@ -268,7 +271,9 @@ async function writeTemplateFile(
   label: string,
   indent: string,
   ask: (message: string) => Promise<boolean>,
+  permit?: SetupPermission,
 ): Promise<string | null> {
+  if (permit && !permit(join(root, relPath))) return null;
   const absPath = projectWritePath(root, join(root, relPath));
   const templateHash = contentHash(template);
 
@@ -361,7 +366,9 @@ async function appendTemplateSection(
   label: string,
   indent: string,
   ask: (message: string) => Promise<boolean>,
+  permit?: SetupPermission,
 ): Promise<string | null> {
+  if (permit && !permit(join(root, relPath))) return null;
   const absPath = projectWritePath(root, join(root, relPath));
   const templateHash = contentHash(template);
   const wrapped = wrapWithMarkers(template);
@@ -457,6 +464,7 @@ async function writeAgentsSkill(
   latDir: string,
   hashes: Record<string, string>,
   ask: (message: string) => Promise<boolean>,
+  permit?: SetupPermission,
 ): Promise<void> {
   console.log('');
   console.log(
@@ -476,6 +484,7 @@ async function writeAgentsSkill(
     'Skill (.agents/skills/lat-md/SKILL.md)',
     '  ',
     ask,
+    permit,
   );
   if (skillHash) hashes['.agents/skills/lat-md/SKILL.md'] = skillHash;
 }
@@ -488,6 +497,7 @@ async function setupAgentsMd(
   template: string,
   hashes: Record<string, string>,
   ask: (message: string) => Promise<boolean>,
+  permit?: SetupPermission,
 ): Promise<void> {
   const hash = await appendTemplateSection(
     root,
@@ -497,6 +507,7 @@ async function setupAgentsMd(
     'AGENTS.md',
     '',
     ask,
+    permit,
   );
   if (hash) hashes['AGENTS.md'] = hash;
 }
@@ -505,7 +516,7 @@ async function setupClaudeCode(
   root: string,
   latDir: string,
   hashes: Record<string, string>,
-  { ask, style, workflow }: AgentSetupOptions,
+  { ask, style, workflow, permit }: AgentSetupOptions,
 ): Promise<void> {
   // Prompt and completion hooks follow the saved experiment choices.
   console.log('');
@@ -517,17 +528,16 @@ async function setupClaudeCode(
   );
   console.log(styleText('dim', VALIDATION_NOTE[workflow]));
 
-  const claudeDir = projectWritePath(root, join(root, '.claude'));
-  const settingsPath = join(claudeDir, 'settings.json');
-
-  mkdirSync(claudeDir, { recursive: true });
-  syncLatHooks(settingsPath, style, 'claude', root, usesStopHooks(workflow));
-  console.log(
-    styleText('green', '  Hooks') +
-      (usesStopHooks(workflow)
-        ? ' synced (UserPromptSubmit + Stop)'
-        : ' synced (UserPromptSubmit; legacy Stop removed)'),
-  );
+  const settingsPath = join(root, '.claude', 'settings.json');
+  if (!permit || permit(settingsPath)) {
+    syncLatHooks(settingsPath, style, 'claude', root, usesStopHooks(workflow));
+    console.log(
+      styleText('green', '  Hooks') +
+        (usesStopHooks(workflow)
+          ? ' synced (UserPromptSubmit + Stop)'
+          : ' synced (UserPromptSubmit; legacy Stop removed)'),
+    );
+  }
 
   // .claude/skills/lat-md/SKILL.md — skill for authoring lat.md files
   console.log('');
@@ -548,16 +558,16 @@ async function setupClaudeCode(
     'Skill (.claude/skills/lat-md/SKILL.md)',
     '  ',
     ask,
+    permit,
   );
   if (skillHash) hashes['.claude/skills/lat-md/SKILL.md'] = skillHash;
 
   // Ensure .claude is gitignored (settings contain local absolute paths)
-  ensureGitignored(root, '.claude');
+  if (!permit) ensureGitignored(root, '.claude');
 
-  setupMcp(root, '.mcp.json', style, 'mcpServers');
-
-  // Ensure .mcp.json is gitignored (it contains local absolute paths)
-  ensureGitignored(root, '.mcp.json');
+  if (!permit || permit(join(root, '.mcp.json')))
+    setupMcp(root, '.mcp.json', style, 'mcpServers');
+  if (!permit) ensureGitignored(root, '.mcp.json');
 }
 
 function syncCursorHooks(
@@ -586,7 +596,7 @@ async function setupCursor(
   root: string,
   latDir: string,
   hashes: Record<string, string>,
-  { ask, style, workflow }: AgentSetupOptions,
+  { ask, style, workflow, permit }: AgentSetupOptions,
 ): Promise<void> {
   // .cursor/rules/lat.md
   const hash = await writeTemplateFile(
@@ -598,18 +608,25 @@ async function setupCursor(
     'Rules (.cursor/rules/lat.md)',
     '  ',
     ask,
+    permit,
   );
   if (hash) hashes['.cursor/rules/lat.md'] = hash;
 
-  syncCursorHooks(root, style, workflow);
+  if (
+    !permit ||
+    (usesStopHooks(workflow) && permit(join(root, '.cursor', 'hooks.json')))
+  ) {
+    syncCursorHooks(root, style, workflow);
+  }
 
-  setupMcp(root, '.cursor/mcp.json', style, 'mcpServers');
+  if (!permit || permit(join(root, '.cursor/mcp.json')))
+    setupMcp(root, '.cursor/mcp.json', style, 'mcpServers');
 
   // Ensure .cursor is gitignored (hooks and MCP config may contain local paths)
-  ensureGitignored(root, '.cursor');
+  if (!permit) ensureGitignored(root, '.cursor');
 
   // .agents/skills/lat-md/SKILL.md — skill for authoring lat.md files
-  await writeAgentsSkill(root, latDir, hashes, ask);
+  await writeAgentsSkill(root, latDir, hashes, ask, permit);
 
   console.log('');
   console.log(
@@ -622,7 +639,7 @@ async function setupCopilot(
   root: string,
   latDir: string,
   hashes: Record<string, string>,
-  { ask, style }: AgentSetupOptions,
+  { ask, style, permit }: AgentSetupOptions,
 ): Promise<void> {
   // .github/copilot-instructions.md — append-mode with markers
   const hash = await appendTemplateSection(
@@ -633,20 +650,22 @@ async function setupCopilot(
     'Instructions (.github/copilot-instructions.md)',
     '  ',
     ask,
+    permit,
   );
   if (hash) hashes['.github/copilot-instructions.md'] = hash;
 
-  setupMcp(root, '.vscode/mcp.json', style, 'servers');
+  if (!permit || permit(join(root, '.vscode/mcp.json')))
+    setupMcp(root, '.vscode/mcp.json', style, 'servers');
 
   // .agents/skills/lat-md/SKILL.md — skill for authoring lat.md files
-  await writeAgentsSkill(root, latDir, hashes, ask);
+  await writeAgentsSkill(root, latDir, hashes, ask, permit);
 }
 
 async function setupPi(
   root: string,
   latDir: string,
   hashes: Record<string, string>,
-  { ask, style, workflow }: AgentSetupOptions,
+  { ask, style, workflow, permit }: AgentSetupOptions,
 ): Promise<void> {
   // AGENTS.md — Pi reads this natively
   // (already created in the shared step if any non-Claude agent is selected)
@@ -685,6 +704,7 @@ async function setupPi(
     'Extension (.pi/extensions/lat.ts)',
     '  ',
     ask,
+    permit,
   );
   if (hash) hashes['.pi/extensions/lat.ts'] = hash;
 
@@ -707,18 +727,19 @@ async function setupPi(
     'Skill (.pi/skills/lat-md/SKILL.md)',
     '  ',
     ask,
+    permit,
   );
   if (skillHash) hashes['.pi/skills/lat-md/SKILL.md'] = skillHash;
 
   // Ensure .pi is gitignored (extension contains local absolute paths)
-  ensureGitignored(root, '.pi');
+  if (!permit) ensureGitignored(root, '.pi');
 }
 
 async function setupOpenCode(
   root: string,
   latDir: string,
   hashes: Record<string, string>,
-  { ask, style, workflow }: AgentSetupOptions,
+  { ask, style, workflow, permit }: AgentSetupOptions,
 ): Promise<void> {
   // AGENTS.md — OpenCode reads this natively
   // (already created in the shared step if any non-Claude agent is selected)
@@ -745,21 +766,22 @@ async function setupOpenCode(
     'Plugin (.opencode/plugins/lat.ts)',
     '  ',
     ask,
+    permit,
   );
   if (hash) hashes['.opencode/plugins/lat.ts'] = hash;
 
   // .agents/skills/lat-md/SKILL.md — skill for authoring lat.md files
-  await writeAgentsSkill(root, latDir, hashes, ask);
+  await writeAgentsSkill(root, latDir, hashes, ask, permit);
 
   // Ensure .opencode is gitignored (plugin contains local absolute paths)
-  ensureGitignored(root, '.opencode');
+  if (!permit) ensureGitignored(root, '.opencode');
 }
 
 async function setupCodex(
   root: string,
   latDir: string,
   hashes: Record<string, string>,
-  { ask, style, workflow }: AgentSetupOptions,
+  { ask, style, workflow, permit }: AgentSetupOptions,
 ): Promise<void> {
   // AGENTS.md — Codex reads this natively
   // (already created in the shared step if any non-Claude agent is selected)
@@ -774,24 +796,25 @@ async function setupCodex(
   );
   console.log(styleText('dim', VALIDATION_NOTE[workflow]));
 
-  const codexDir = projectWritePath(root, join(root, '.codex'));
-  const hooksPath = join(codexDir, 'hooks.json');
-  mkdirSync(codexDir, { recursive: true });
-  syncLatHooks(hooksPath, style, 'codex', root, usesStopHooks(workflow));
-  console.log(
-    styleText('green', '  Hooks') +
-      (usesStopHooks(workflow)
-        ? ' synced (UserPromptSubmit + Stop)'
-        : ' synced (UserPromptSubmit; legacy Stop removed)'),
-  );
+  const hooksPath = join(root, '.codex', 'hooks.json');
+  if (!permit || permit(hooksPath)) {
+    syncLatHooks(hooksPath, style, 'codex', root, usesStopHooks(workflow));
+    console.log(
+      styleText('green', '  Hooks') +
+        (usesStopHooks(workflow)
+          ? ' synced (UserPromptSubmit + Stop)'
+          : ' synced (UserPromptSubmit; legacy Stop removed)'),
+    );
+  }
 
-  setupMcp(root, '.codex/config.toml', style);
+  if (!permit || permit(join(root, '.codex/config.toml')))
+    setupMcp(root, '.codex/config.toml', style);
 
   // Ensure .codex is gitignored (config contains local absolute paths)
-  ensureGitignored(root, '.codex');
+  if (!permit) ensureGitignored(root, '.codex');
 
   // .agents/skills/lat-md/SKILL.md — skill for authoring lat.md files
-  await writeAgentsSkill(root, latDir, hashes, ask);
+  await writeAgentsSkill(root, latDir, hashes, ask, permit);
 
   // .codex/skills/lat-md/SKILL.md — Codex-specific skills directory
   console.log('');
@@ -812,6 +835,7 @@ async function setupCodex(
     'Skill (.codex/skills/lat-md/SKILL.md)',
     '  ',
     ask,
+    permit,
   );
   if (skillHash) hashes['.codex/skills/lat-md/SKILL.md'] = skillHash;
 
@@ -851,6 +875,7 @@ export async function setupAgentIntegrations(
     readAgentsTemplate(root),
     hashes,
     options.ask,
+    options.permit,
   );
   for (const { label, value, setup } of agents) {
     if (!selected.includes(value)) continue;
@@ -858,6 +883,23 @@ export async function setupAgentIntegrations(
     console.log(styleText('bold', `Setting up ${label}...`));
     await setup(root, latDir, hashes, options);
   }
+}
+
+export async function setupWorktreeAgents(
+  root: string,
+  selected: string[],
+  style: LatCommandStyle,
+  commitChecks: boolean,
+  permit: SetupPermission,
+): Promise<Record<string, string>> {
+  const hashes: Record<string, string> = {};
+  await setupAgentIntegrations(root, join(root, 'lat.md'), selected, hashes, {
+    ask: async () => false,
+    style,
+    workflow: commitChecks ? 'commit' : 'stable',
+    permit,
+  });
+  return hashes;
 }
 
 export async function refreshUnselectedAgentIntegrations(

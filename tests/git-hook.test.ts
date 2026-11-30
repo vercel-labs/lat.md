@@ -17,6 +17,7 @@ import { setImmediate } from 'node:timers/promises';
 import { isAgentCommit } from '../src/cli/git-hook.js';
 import {
   installGitHook,
+  installWorktreeHook,
   supportsConfiguredHooks,
 } from '../src/cli/git-hook-install.js';
 import { writeExperiments } from '../src/cli/experiments.js';
@@ -102,6 +103,7 @@ function write(root: string, path: string, content: string) {
 function repo(): string {
   const root = temporary();
   git(root, '-c', 'init.templateDir=', 'init', '-q');
+  git(root, 'config', 'commit.gpgsign', 'false');
   git(root, 'config', 'user.name', 'Lat tests');
   git(root, 'config', 'user.email', 'lat@example.invalid');
   write(
@@ -809,6 +811,47 @@ it('recognizes its configured hook through a differently cased directory', ({
   const result = installGitHook(alias, invocation);
   expect(result.status, result.detail).toBe('already configured');
   expect(readFileSync(join(root, '.git/config'), 'utf8')).toBe(config);
+});
+
+// @lat: [[worktrees#Coexists with existing checkout hooks]]
+it('preserves custom checkout hooks and installs or migrates the owned launcher', () => {
+  gitVersion.value = 'git version 2.53.0';
+  const root = repo();
+  const legacy = join(root, '.git', 'hooks', 'post-checkout');
+  const custom = '#!/bin/sh\necho custom-checkout\n';
+  write(root, '.git/hooks/post-checkout', custom);
+  chmodSync(legacy, 0o755);
+  expect(installWorktreeHook(root, invocation).status).toBe(
+    'integration required',
+  );
+  expect(readFileSync(legacy, 'utf8')).toBe(custom);
+  git(root, 'config', 'core.hooksPath', '.hooks');
+  expect(installWorktreeHook(root, invocation).status).toBe(
+    'integration required',
+  );
+
+  if (nativeConfiguredHooks) {
+    gitVersion.value = 'git version 2.54.0';
+    expect(installWorktreeHook(root, invocation).status).toBe('installed');
+    expect(
+      git(root, 'hook', 'list', '--show-scope', 'post-checkout'),
+    ).toContain('local\tlat-md-worktree');
+    expect(git(root, 'config', 'core.hooksPath').trim()).toBe('.hooks');
+    expect(readFileSync(legacy, 'utf8')).toBe(custom);
+    expect(installWorktreeHook(root, invocation).status).toBe(
+      'already configured',
+    );
+  }
+  git(root, 'config', '--unset', 'core.hooksPath');
+  rmSync(legacy);
+  gitVersion.value = 'git version 2.53.0';
+  expect(installWorktreeHook(root, invocation).status).toBe('installed');
+  expect(readFileSync(legacy, 'utf8')).toContain('hook git-post-checkout "$@"');
+  if (nativeConfiguredHooks) {
+    gitVersion.value = 'git version 2.54.0';
+    expect(installWorktreeHook(root, invocation).status).toBe('installed');
+    expect(existsSync(legacy)).toBe(false);
+  }
 });
 
 // @lat: [[tests/hook#Migrates lifecycle hooks without collateral changes]]

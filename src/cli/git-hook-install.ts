@@ -20,6 +20,7 @@ type GitHook = {
   manualCommand: string;
   configuredDetail: string;
   unavailable: string;
+  guard?: string;
   run: (command: string) => string;
   legacyIntegration: (top: string, hooksPath: string) => string | undefined;
 };
@@ -54,6 +55,7 @@ function hookScript(hook: GitHook, invocation: AgentInvocation): string {
   const entry = args.at(-1);
   const body =
     `# Installed by lat init. Re-run lat init to update.\n` +
+    (hook.guard ?? '') +
     `if ! command -v ${words[0]} >/dev/null 2>&1; then\n  echo '${hook.unavailable}' >&2\n  exit 0\nfi\n` +
     (entry
       ? `if [ ! -f ${words.at(-1)} ]; then\n  echo '${hook.unavailable}' >&2\n  exit 0\nfi\n`
@@ -81,12 +83,35 @@ const preCommit: GitHook = {
   legacyIntegration: preCommitIntegration,
 };
 
+const postCheckout: GitHook = {
+  event: 'post-checkout',
+  configName: 'hook.lat-md-worktree',
+  manualCommand: 'lat hook git-post-checkout "$@"',
+  configuredDetail: 'Repository config hook.lat-md-worktree (post-checkout).',
+  unavailable:
+    'Lat hook unavailable; run lat init where defaults were published to repair the hook, then run lat init --from-worktree-defaults here.',
+  guard: `case "$1:$3" in\n  ${'0'.repeat(40)}:1|${'0'.repeat(64)}:1) ;;\n  *) exit 0 ;;\nesac\n`,
+  run: (command) =>
+    `${command} hook git-post-checkout "$@" || echo 'Lat worktree setup failed; run lat init --from-worktree-defaults to retry.' >&2\nexit 0\n`,
+  legacyIntegration: (_top, hooksPath) =>
+    hooksPath
+      ? `core.hooksPath=${hooksPath} preserved. Add \`${postCheckout.manualCommand}\` to your post-checkout workflow.`
+      : undefined,
+};
+
 /** Preserve custom hooks and configuration on both installation paths. */
 export function installGitHook(
   root: string,
   invocation: AgentInvocation,
 ): GitHookInstallation {
   return installHook(preCommit, root, invocation);
+}
+
+export function installWorktreeHook(
+  root: string,
+  invocation: AgentInvocation,
+): GitHookInstallation {
+  return installHook(postCheckout, root, invocation);
 }
 
 function installHook(

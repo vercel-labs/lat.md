@@ -19,6 +19,16 @@ The exact hooks vary. Claude Code and Codex receive prompt-time context and comp
 
 Follow the activation instructions printed by `lat init` so the installed integration can run. You can rerun setup to refresh it after upgrading Lat. See [[cli#init|agent setup details]] for the configuration installed for each agent.
 
+## Git worktrees
+
+Run `lat init` in the primary checkout for each vault you want set up in future worktrees. Ordinary `git worktree add` applies that vault’s agent selection, command style, experiments, and embedding backend when the new checkout contains it.
+
+Lat generates missing integrations beside each configured vault while preserving tracked and existing agent files. Git’s repository-local excludes cover generated files that need ignore rules. Those rules apply across the repository’s worktrees. Each worktree uses its own vault and local external-source overrides. The first `lat search` builds its search index.
+
+Run `lat init --from-worktree-defaults` inside an existing linked checkout to fill in missing setup. For `git worktree add --no-checkout`, check out the files first. Use `lat init --publish-worktree-defaults [dir]` from a linked worktree to publish its setup for future worktrees. This also works when the repository’s primary Git directory is bare.
+
+If init reports that post-checkout integration is required, add `lat hook git-post-checkout "$@"` to the existing workflow and preserve the existing hook’s exit status. New clones need their own init to record local defaults.
+
 ## Guide a specific task
 
 Work with your agent as usual. You can still point it to a particular section or remind it to consult Lat when you want to emphasize a constraint or redirect its attention.
