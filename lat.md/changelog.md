@@ -2,6 +2,14 @@
 
 Features, behavior changes, and bug fixes for each Lat release, newest first. Patch releases have their own entries; unreleased changes describe functionality already implemented on this branch.
 
+## 0.13.12
+
+`lat ui` and its static and server builds can show documentation changes on a branch with `--git-diff <ref>`.
+
+- `lat ui`, `lat ui build static`, and `lat ui build server` accept `--git-diff <ref>` to show Git changes since the merge base of `<ref>` and `HEAD`, plus uncommitted edits, instead of uncommitted edits alone. The live UI follows the ref as it moves. [#232](https://github.com/vercel-labs/lat.md/pull/232)
+- Exported sites carry the same inline diffs, sidebar markers, and Git toggle as the local UI, making branch documentation previews possible, for example `lat ui build static --git-diff origin/main`. Builds without the flag still contain no Git state.
+- `lat ui run --no-git` now disables Git integration; previously the flag only took effect before `run`.
+
 ## 0.13.11
 
 `lat search` updates its index much faster after edits to a large `lat.md/`.
