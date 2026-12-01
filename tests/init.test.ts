@@ -10,6 +10,7 @@ import {
   symlinkSync,
   readdirSync,
   lstatSync,
+  realpathSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -827,6 +828,242 @@ describe('lat init embedding setup', () => {
     expect(lstatSync(join(root, 'AGENTS.md')).isSymbolicLink()).toBe(true);
     expect(readFileSync(target, 'utf8')).toContain('Keep this text.');
     expect(readFileSync(target, 'utf8')).toContain('%% lat:begin %%');
+  });
+
+  // @lat: [[tests/init#Workspace members#Installs shared member guidance once]]
+  it('adds shared guidance and distinct root MCP servers across concurrent member setups', async () => {
+    const git = (args: string[]) => {
+      const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+      expect(result.status, result.stderr).toBe(0);
+    };
+    git(['-c', 'init.templateDir=', 'init', '--quiet']);
+    const api = join(root, 'packages', 'api');
+    const web = join(root, 'packages', 'web');
+    for (const member of [api, web]) {
+      mkdirSync(join(member, 'lat.md'), { recursive: true });
+    }
+    mkdirSync(join(web, '.codex'));
+    writeFileSync(join(web, '.codex', 'README.md'), 'Tracked content\n');
+    git(['add', '-f', '--', 'packages/web/.codex/README.md']);
+
+    const instructions = join(root, 'AGENTS.md');
+    const original = '# Existing instructions\n\nKeep this text.\n';
+    writeFileSync(instructions, original);
+    await initCmd(api);
+    expect(readFileSync(instructions, 'utf8')).toBe(original);
+    expect(readFileSync(join(api, '.gitignore'), 'utf8')).toContain(
+      '.lat-build',
+    );
+
+    setInteractive(true);
+    vi.mocked(checklistMenu).mockResolvedValue(['claude', 'codex']);
+    selectMenu.mockResolvedValue('global');
+    await Promise.all([initCmd(api), initCmd(web)]);
+    const shared = readFileSync(instructions, 'utf8');
+    expect(shared.startsWith(original)).toBe(true);
+    expect(shared.match(/%% lat:members:begin %%/g)).toHaveLength(1);
+    expect(shared).toContain('- `packages/api/`\n- `packages/web/`\n');
+    expect(shared).toContain('lat --dir <member> search');
+    expect(shared).toContain('lat --dir <member> check');
+    expect(shared).not.toContain('%% lat:begin %%');
+    const rootMcp = join(root, '.mcp.json');
+    const mcp = readFileSync(rootMcp, 'utf8');
+    const codexConfig = readFileSync(
+      join(root, '.codex', 'config.toml'),
+      'utf8',
+    );
+    const servers = JSON.parse(mcp).mcpServers;
+    expect(Object.keys(servers)).toHaveLength(2);
+    expect(
+      Object.values<{ args: string[] }>(servers).map(({ args }) =>
+        args.slice(-3),
+      ),
+    ).toEqual(
+      expect.arrayContaining(
+        [api, web].map((member) => [
+          '--dir',
+          realpathSync.native(member),
+          'mcp',
+        ]),
+      ),
+    );
+    for (const [name, server] of Object.entries<{ args: string[] }>(servers)) {
+      expect(codexConfig).toContain(`[mcp_servers.${name}]`);
+      expect(codexConfig).toContain(`args = ${JSON.stringify(server.args)}`);
+    }
+    git(['check-ignore', '--quiet', '--', '.mcp.json']);
+    git(['check-ignore', '--quiet', '--', '.codex/config.toml']);
+    expect(existsSync(join(root, '.codex', 'hooks.json'))).toBe(false);
+    expect(existsSync(join(root, '.claude'))).toBe(false);
+    expect(existsSync(join(root, 'lat.md'))).toBe(false);
+    expect(existsSync(join(root, '.gitignore'))).toBe(false);
+    for (const member of [api, web]) {
+      expect(readFileSync(join(member, 'AGENTS.md'), 'utf8')).toContain(
+        '%% lat:begin %%',
+      );
+      expect(existsSync(join(member, '.codex', 'hooks.json'))).toBe(true);
+    }
+    expect(readFileSync(join(api, '.gitignore'), 'utf8')).toContain('.codex');
+    expect(readFileSync(join(web, '.gitignore'), 'utf8')).not.toContain(
+      '.codex',
+    );
+
+    await initCmd(api);
+    expect(readFileSync(instructions, 'utf8')).toBe(shared);
+    expect(readFileSync(rootMcp, 'utf8')).toBe(mcp);
+    expect(readFileSync(join(root, '.codex', 'config.toml'), 'utf8')).toBe(
+      codexConfig,
+    );
+
+    const edited = shared.replace('Git root', 'repository root');
+    writeFileSync(instructions, edited);
+    const worker = join(root, 'packages', 'worker');
+    mkdirSync(join(worker, 'lat.md'), { recursive: true });
+    await initCmd(worker);
+    expect(readFileSync(instructions, 'utf8')).toBe(edited);
+
+    createLatDir();
+    await initCmd(root);
+    const withRootVault = readFileSync(instructions, 'utf8');
+    expect(withRootVault.startsWith(edited)).toBe(true);
+    expect(withRootVault).toContain('%% lat:begin %%');
+    expect(
+      JSON.parse(readFileSync(rootMcp, 'utf8')).mcpServers.lat.args.at(-1),
+    ).toBe('mcp');
+    await initCmd(web);
+    expect(readFileSync(instructions, 'utf8')).toBe(withRootVault);
+  });
+
+  // @lat: [[tests/init#Workspace members#Preserves root MCP configuration]]
+  it('preserves tracked and equivalent registrations while merging other root settings', async () => {
+    const git = (args: string[]) => {
+      const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+      expect(result.status, result.stderr).toBe(0);
+    };
+    git(['-c', 'init.templateDir=', 'init', '--quiet']);
+    const memberPath = 'services/vdb gateway';
+    const member = join(root, memberPath);
+    mkdirSync(join(member, 'lat.md'), { recursive: true });
+    const existing = { command: 'lat', args: ['--dir', memberPath, 'mcp'] };
+    const helper = { command: 'helper', args: [] };
+    const claude = JSON.stringify({ mcpServers: { lat: existing, helper } });
+    const codex = `# Existing settings\r\n[mcp_servers.lat] # Gateway\r\ncommand = "lat"\r\nargs = ${JSON.stringify(existing.args)}\r\n`;
+    const copilot = JSON.stringify({ servers: { helper } });
+    for (const directory of ['.cursor', '.vscode', '.codex'])
+      mkdirSync(join(root, directory));
+    writeFileSync(join(root, '.mcp.json'), claude);
+    writeFileSync(join(root, '.codex', 'config.toml'), codex);
+    writeFileSync(
+      join(root, '.cursor', 'mcp.json'),
+      JSON.stringify({ mcpServers: { helper } }),
+    );
+    writeFileSync(join(root, '.vscode', 'mcp.json'), copilot);
+    git(['add', '-f', '--', '.vscode/mcp.json']);
+
+    setInteractive(true);
+    vi.mocked(checklistMenu).mockResolvedValue([
+      'claude',
+      'codex',
+      'cursor',
+      'copilot',
+    ]);
+    selectMenu.mockResolvedValue('global');
+    await initCmd(member);
+
+    expect(readFileSync(join(root, '.mcp.json'), 'utf8')).toBe(claude);
+    expect(readFileSync(join(root, '.codex', 'config.toml'), 'utf8')).toBe(
+      codex,
+    );
+    expect(readFileSync(join(root, '.vscode', 'mcp.json'), 'utf8')).toBe(
+      copilot,
+    );
+    const cursor = JSON.parse(
+      readFileSync(join(root, '.cursor', 'mcp.json'), 'utf8'),
+    );
+    expect(cursor.mcpServers.helper).toEqual(helper);
+    expect(
+      Object.values<{ args: string[] }>(cursor.mcpServers).map(({ args }) =>
+        args.slice(-3),
+      ),
+    ).toContainEqual(['--dir', realpathSync.native(member), 'mcp']);
+    git(['check-ignore', '--quiet', '--', '.cursor/mcp.json']);
+    expect(existsSync(join(root, '.cursor', 'hooks.json'))).toBe(false);
+    expect(existsSync(join(root, '.github'))).toBe(false);
+  });
+
+  // @lat: [[tests/init#Workspace members#Migrates stock workspace guidance]]
+  it('upgrades the stock generic block in place while preserving custom guidance', async () => {
+    const git = spawnSync(
+      'git',
+      ['-c', 'init.templateDir=', 'init', '--quiet'],
+      { cwd: root, encoding: 'utf8' },
+    );
+    expect(git.status, git.stderr).toBe(0);
+    const member = join(root, 'services', 'vdb-gateway');
+    mkdirSync(join(member, 'lat.md'), { recursive: true });
+    const legacy = `%% lat:members:begin %%
+# Lat workspace members
+
+For each part of a task, find the nearest directory enclosing the affected files that contains \`lat.md/\`. Read that project's \`AGENTS.md\` if present and follow its Lat workflow for that part of the task.
+
+From the Git root, select the owning member before searching or validating. For example, run \`lat --dir packages/api search "describe the task"\` and \`lat --dir packages/api check\` for work in \`packages/api/\`. For work spanning members, run the commands separately for each affected member. Follow the root vault's instructions for work it owns.
+%% lat:members:end %%`.replaceAll('\n', '\r\n');
+    const prefix = '# Existing instructions\r\n\r\n';
+    const suffix = '\r\n\r\nSome more repository guidance.\r\n';
+    const instructions = join(root, 'AGENTS.md');
+    const edited =
+      prefix + legacy.replace('Git root', 'repository root') + suffix;
+    writeFileSync(instructions, edited);
+    setInteractive(true);
+    vi.mocked(checklistMenu).mockResolvedValue(['codex']);
+    selectMenu.mockResolvedValue('global');
+    await initCmd(member);
+    expect(readFileSync(instructions, 'utf8')).toBe(edited);
+
+    writeFileSync(instructions, prefix + legacy + suffix);
+    await initCmd(member);
+    const migrated = readFileSync(instructions, 'utf8');
+    expect(migrated.startsWith(prefix)).toBe(true);
+    expect(migrated.endsWith(suffix)).toBe(true);
+    expect(migrated).toContain(
+      '\r\n- `services/vdb-gateway/`\r\n%% lat:members:end %%',
+    );
+    expect(migrated.match(/%% lat:members:begin %%/g)).toHaveLength(1);
+    expect(migrated).not.toContain('packages/api');
+  });
+
+  // @lat: [[tests/init#Workspace members#Skips unsafe root instruction destinations]]
+  it('finishes member setup when the root instructions escape the worktree', async () => {
+    const git = spawnSync(
+      'git',
+      ['-c', 'init.templateDir=', 'init', '--quiet'],
+      {
+        cwd: root,
+        encoding: 'utf8',
+      },
+    );
+    expect(git.status, git.stderr).toBe(0);
+    const member = join(root, 'packages', 'api');
+    mkdirSync(join(member, 'lat.md'), { recursive: true });
+    const outside = mkdtempSync(join(tmpdir(), 'lat-workspace-instructions-'));
+    try {
+      const target = join(outside, 'instructions.md');
+      writeFileSync(target, 'Outside the worktree.\n');
+      symlinkSync(target, join(root, 'AGENTS.md'));
+      setInteractive(true);
+      vi.mocked(checklistMenu).mockResolvedValue(['codex']);
+      selectMenu.mockResolvedValue('global');
+      await initCmd(member);
+
+      expect(readFileSync(target, 'utf8')).toBe('Outside the worktree.\n');
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining('Could not update Git-root instructions'),
+      );
+      expect(readInitVersion(join(member, 'lat.md'))).toBe(INIT_VERSION);
+      expect(existsSync(join(member, 'AGENTS.md'))).toBe(true);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   // @lat: [[init#Embedding setup#Fresh init pins local embeddings]]
