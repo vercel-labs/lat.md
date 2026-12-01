@@ -481,6 +481,17 @@ function indexSnippet(entries: string[]): string {
   return entries.map((e) => `- [[${entryToStem(e)}]] — <describe>`).join('\n');
 }
 
+/**
+ * Non-Markdown files allowed at the checked directory root without a link:
+ * the machine-local external override and Vercel configuration for preview
+ * deployments of the vault.
+ */
+export const ALLOWED_ROOT_CONFIG_FILES: ReadonlySet<string> = new Set([
+  'config.local.yaml',
+  'vercel.json',
+  'vercel.toml',
+]);
+
 export type IndexError = {
   dir: string;
   message: string;
@@ -516,14 +527,13 @@ export async function checkIndex(
     }
   }
 
-  // Flag non-.md files unless Markdown reaches them as local resources. The
-  // machine-local external override is the other intentional non-Markdown
-  // configuration file in the vault.
+  // Flag non-.md files unless Markdown reaches them as local resources or they
+  // are one of the intentional root-level configuration files.
   for (const p of allPaths) {
     const name = p.includes('/') ? p.slice(p.lastIndexOf('/') + 1) : p;
     if (
       !name.endsWith('.md') &&
-      p !== 'config.local.yaml' &&
+      !ALLOWED_ROOT_CONFIG_FILES.has(p) &&
       !referencedResources.has(p)
     ) {
       const relDir = basename(latticeDir) + '/';
