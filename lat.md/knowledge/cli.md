@@ -448,7 +448,7 @@ Start the MCP (Model Context Protocol) server over stdio. Exposes lat.md tools t
 
 Usage: `lat mcp`
 
-Clients invoke this as `lat mcp`. The `lat init` wizard registers the MCP server using the absolute path to the current `lat` binary, so it works regardless of how `lat` was installed. The server exposes six tools:
+Clients invoke this as `lat mcp`. The `lat init` wizard uses [[src/cli/mcp-config.ts#writeMcpServer]] to merge a registration into agent configuration while preserving existing entries. The command follows the chosen invocation style, using the Node entry point for Windows npm installs. The server exposes six tools:
 
 - **lat_locate** — find sections by name (wraps [[cli#locate]])
 - **lat_section** — show section content with outgoing/incoming refs (wraps [[cli#section]])

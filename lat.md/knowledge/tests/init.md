@@ -77,6 +77,22 @@ Canceling the command-style prompt leaves the previous selection untouched becau
 
 Malformed YAML, non-mapping configuration, and incorrectly typed preferences produce an actionable file-specific error without overwriting local configuration.
 
+## MCP registration
+
+Init merges MCP server registrations into agent configuration while preserving user settings.
+
+### Merges JSON registrations
+
+The writer preserves unrelated settings and servers, registers the platform-appropriate invocation, and leaves a configured Lat entry intact on retry.
+
+### Escapes TOML commands and arguments
+
+The writer preserves the original TOML text and escapes backslashes and quotes in the appended command and arguments.
+
+### Preserves custom TOML registrations
+
+Quoted and nested Lat tables count as existing registrations. An inline server table is left for manual editing so adding Lat cannot invalidate the document.
+
 ## Generated instructions
 
 Generated agent guidance must remain valid Markdown wherever project layouts expose it to Lat's graph scanner.
