@@ -551,16 +551,21 @@ export async function initCmd(
       console.log(`\nGit pre-commit: ${gitHook.status}. ${gitHook.detail}`);
     }
 
+    await setupAgentIntegrations(root, latDir, selectedAgents, fileHashes, {
+      ask,
+      style: commandStyle,
+      workflow,
+    });
+
+    // Stamp the version even when setup completed without selecting an agent.
+    writeInitMeta(
+      latDir,
+      fileHashes,
+      workflow === 'stable' ? undefined : workflow,
+    );
+    if (interactive) writeInitAgents(latDir, selectedAgents);
+
     if (!anySelected) {
-      // Embedding setup is complete even when the user does not configure an
-      // agent. Stamp the version so future non-interactive runs do not reapply
-      // fresh/outdated defaults and overwrite the chosen backend.
-      writeInitMeta(
-        latDir,
-        fileHashes,
-        workflow === 'stable' ? undefined : workflow,
-      );
-      if (interactive) writeInitAgents(latDir, selectedAgents);
       console.log('');
       console.log(
         styleText('dim', 'No agents selected. You can re-run') +
@@ -569,20 +574,6 @@ export async function initCmd(
       );
       return;
     }
-
-    await setupAgentIntegrations(root, latDir, selectedAgents, fileHashes, {
-      ask,
-      style: commandStyle,
-      workflow,
-    });
-
-    // Record init version and file hashes so `lat check` can detect stale setups
-    writeInitMeta(
-      latDir,
-      fileHashes,
-      workflow === 'stable' ? undefined : workflow,
-    );
-    if (interactive) writeInitAgents(latDir, selectedAgents);
 
     console.log('');
     console.log(
