@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { styleText } from 'node:util';
+import type { LatCommandStyle } from '@lat.md/core/init-preferences';
 import { projectWritePath, writeProjectFile } from '@lat.md/core/project-write';
 import { agentInvocation, resolveLatInvocation } from './agent-invocation.js';
-import type { LatCommandStyle } from './agent-setup.js';
 
 export type McpConfig = {
   path: string;

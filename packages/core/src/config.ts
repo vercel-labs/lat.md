@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import xdg from '@folder/xdg';
+import { readInitEmbedding, writeInitPreferences } from './init-preferences.js';
 
 // ── XDG config directory ────────────────────────────────────────────
 
@@ -48,6 +49,8 @@ export function writeConfig(config: LatConfig): void {
 
 /** Durable per-repo backend choice, or undefined if none recorded. */
 export function getRepoEmbedding(latDir: string): 'local' | undefined {
+  const embedding = readInitEmbedding(latDir);
+  if (embedding) return embedding === 'local' ? embedding : undefined;
   return readConfig().repos?.[resolve(latDir)]?.embedding;
 }
 
@@ -56,6 +59,10 @@ export function setRepoEmbedding(
   latDir: string,
   embedding: 'local' | null,
 ): void {
+  if (readInitEmbedding(latDir)) {
+    writeInitPreferences(latDir, { embedding: embedding ?? 'remote' });
+    return;
+  }
   const key = resolve(latDir);
   const config = readConfig();
   const repos = config.repos ?? {};

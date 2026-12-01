@@ -76,6 +76,8 @@ export async function createExternalGitFixture(
   mkdirSync(checkout, { recursive: true });
   mkdirSync(repositories, { recursive: true });
   await git(['init', '-b', 'main'], checkout);
+  await git(['config', 'commit.gpgsign', 'false'], checkout);
+  await git(['config', 'tag.gpgsign', 'false'], checkout);
   await git(['config', 'user.name', 'Lat Tests'], checkout);
   await git(['config', 'user.email', 'lat@example.test'], checkout);
   mkdirSync(join(checkout, 'docs'), { recursive: true });

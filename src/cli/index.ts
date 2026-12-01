@@ -277,8 +277,19 @@ program
   .description('Initialize a lat.md directory')
   .argument('[dir]', 'target directory (default: cwd)')
   .option('--experimental', 'choose experimental features for this project')
+  .option(
+    '--publish-worktree-defaults',
+    'save this vault’s setup for future worktrees',
+  )
+  .option(
+    '--from-worktree-defaults',
+    'apply saved setup to an existing linked worktree',
+  )
   .action(
-    async (dir: string | undefined, options: { experimental?: boolean }) => {
+    async (
+      dir: string | undefined,
+      options: import('./init.js').InitOptions,
+    ) => {
       const { initCmd } = await import('./init.js');
       await initCmd(dir, options);
     },
@@ -287,11 +298,17 @@ program
 program
   .command('hook')
   .description('Handle Git and agent hooks')
-  .argument('<hook>', 'git-pre-commit or agent name (claude, codex, cursor)')
-  .argument('[event]', 'agent event (UserPromptSubmit, Stop, or stop)')
-  .action(async (agent: string, event?: string) => {
+  .argument('<hook>', 'git-pre-commit, git-post-checkout, or an agent name')
+  .argument('[args...]', 'Git hook arguments or agent event')
+  .action(async (agent: string, args: string[]) => {
+    if (agent === 'git-post-checkout') {
+      const { gitPostCheckout } = await import('./worktree-setup.js');
+      await gitPostCheckout(args, program.opts().dir);
+      return;
+    }
+    if (args.length > 1) program.error('Too many arguments for this hook.');
     const { hookCmd } = await import('./hook.js');
-    await hookCmd(agent, event);
+    await hookCmd(agent, args[0]);
   });
 
 program

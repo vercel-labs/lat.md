@@ -281,7 +281,7 @@ describe('lat init embedding setup', () => {
     expect(saved).toContain('# My checkout');
     expect(parseYaml(saved)).toEqual({
       'external-sources': { docs: { 'local-path': '../docs' } },
-      init: { agents: ['codex', 'cursor'] },
+      init: { agents: ['codex', 'cursor'], command: 'global' },
     });
     expect(readFileSync(join(latDir(), '.gitignore'), 'utf8')).toContain(
       'config.local.yaml',

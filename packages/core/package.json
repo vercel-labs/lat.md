@@ -120,6 +120,10 @@
       "types": "./dist/format.d.ts",
       "import": "./dist/format.js"
     },
+    "./init-preferences": {
+      "types": "./dist/init-preferences.d.ts",
+      "import": "./dist/init-preferences.js"
+    },
     "./init-version": {
       "types": "./dist/init-version.d.ts",
       "import": "./dist/init-version.js"

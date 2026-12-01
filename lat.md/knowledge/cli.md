@@ -198,13 +198,23 @@ Steps:
 
 Initialization also adds `.lat-build` to the project-level `.gitignore`, keeping Lat's default static and Node-server outputs out of version control. Platform-specific output remains the project's responsibility.
 
-Completed interactive setup stores selected agent IDs under `init.agents` in the ignored `lat.md/config.local.yaml`. Subsequent checklists preselect those agents; unknown IDs are ignored. An explicitly empty selection is saved, while canceled setup and non-interactive runs leave preferences unchanged. Deselecting an agent does not uninstall its existing integration.
+Completed interactive setup stores selected agent IDs and command style under `init.agents` and `init.command` in the ignored `lat.md/config.local.yaml`. Subsequent prompts preselect those choices. Unknown agent IDs are ignored. An explicitly empty selection is saved, while canceled setup and non-interactive runs leave preferences unchanged. Deselecting an agent does not uninstall its existing integration.
 
-[[src/cli/init-preferences.ts]] updates only this preference, preserving external-source overrides, unrelated settings, and YAML comments. Invalid YAML or preference shapes produce an error instead of overwriting the file. Existing setups without a saved selection start unchecked.
+[[packages/core/src/init-preferences.ts#writeInitPreferences]] preserves external-source overrides, unrelated settings, and YAML comments when updating init choices. Invalid YAML or preference shapes produce an error instead of overwriting the file. Existing setups without a saved selection start unchecked.
 
 At the very end, after all steps complete, init checks whether ripgrep (`rg`) is available. If missing, prints a tip suggesting the user install it for faster code scanning, with a link to the ripgrep installation guide.
 
 At the very start, before any steps, init prints the ASCII `lat.md` logo (cyan, matching the website) followed by "Checking latest version..." and awaits [[src/version.ts#fetchLatestVersion]] (3s timeout). If a newer version exists, prints an update notice so the user can upgrade before proceeding. If the fetch fails or the version matches, the message is cleared silently.
+
+### Git worktree setup
+
+[[src/cli/worktree-setup.ts#registerWorktreeSetup]] records init choices per vault in the common Git directory and installs a post-checkout hook. Primary checkout init publishes defaults automatically. Linked checkouts publish through `--publish-worktree-defaults`.
+
+[[src/cli/worktree-setup.ts#gitPostCheckout]] recognizes Git’s initial linked checkout event and applies profiles for vaults present in the checked-out index. `lat init --from-worktree-defaults` runs the same setup on demand. Concurrent profile publication and setup share a common directory lock.
+
+[[src/cli/agent-setup.ts#setupWorktreeAgents]] reuses the agent generators with writes limited to missing local integrations. The setup rejects unsafe paths and uses exact local Git exclude rules for new files where needed. Local preferences and experiments are preserved on retry. Inherited embedding settings live with the vault’s local init preferences. Search builds a worktree-local index on demand.
+
+[[src/cli/git-hook-install.ts#installWorktreeHook]] uses a named hook where supported and a legacy launcher otherwise. Existing hook configuration and scripts are preserved. Setup diagnostics include a recovery command, and failures leave Git’s checkout usable.
 
 ### Claude Code
 
@@ -371,7 +381,7 @@ Implementation: [[packages/core/src/config.ts]]
 
 Handle agent hook events. Called by agent hooks configured during `lat init`, not directly by users.
 
-Usage: `lat hook <agent> <event>` or `lat hook git-pre-commit`.
+Agent hooks use `lat hook <agent> <event>`. Git launchers use `lat hook git-pre-commit` or `lat hook git-post-checkout <old-head> <new-head> <flag>`.
 
 Currently supports:
 
@@ -379,6 +389,7 @@ Currently supports:
 - `codex` with `UserPromptSubmit` and `Stop`
 - `cursor` with `stop`
 - `git-pre-commit` for opted-in projects
+- `git-post-checkout` for [[cli#init#Git worktree setup|initial linked worktree setup]]
 
 ### UserPromptSubmit
 

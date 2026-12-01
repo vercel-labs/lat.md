@@ -3288,6 +3288,7 @@ describe('lat ui git state', () => {
     mkdirSync(gitLatDir);
     writeFileSync(rootFile, baseline);
     execFileSync('git', ['init', '--quiet'], { cwd: root });
+    execFileSync('git', ['config', 'commit.gpgsign', 'false'], { cwd: root });
     execFileSync('git', ['config', 'user.email', 'lat-ui@example.test'], {
       cwd: root,
     });
