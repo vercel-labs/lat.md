@@ -2038,6 +2038,7 @@ a.wiki-link-code:not(.wiki-link-segmented) .code-link-leading {
     center / contain no-repeat;
 }
 
+.wiki-link-unavailable,
 .external-source-link-unavailable {
   color: var(--muted);
   text-decoration-line: underline;

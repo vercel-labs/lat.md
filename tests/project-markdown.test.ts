@@ -232,3 +232,84 @@ it('reserves @ and enforces project and publication boundaries for previews', as
     buildStaticView(ctx, join(root, 'private-output'), { clientDir }),
   ).rejects.toThrow('excluded from publication');
 });
+
+// @lat: [[view/specs#Opens repository path wiki links]]
+it('links repository path wiki links to the view that can open them', async () => {
+  const { root, latDir, ctx, clientDir } = await fixture();
+  await mkdir(join(latDir, 'topic'));
+  await mkdir(join(root, 'src'));
+  await writeFile(join(latDir, 'topic/topic.md'), '# Topic\n\nIndex.\n');
+  await writeFile(join(root, 'config.json'), '{"ok": true}\n');
+  await writeFile(join(root, 'CHANGELOG'), 'Initial release.\n');
+  await writeFile(join(root, 'src/notes file.txt'), 'Notes.\n');
+  await writeFile(join(root, 'blob.bin'), Buffer.from([0, 1, 2, 3]));
+  await writeFile(
+    join(latDir, 'lat.md'),
+    [
+      '# Home',
+      '',
+      'Links.',
+      '',
+      '- [[guide/my guide.md|project guide]]',
+      '- [[guide/my guide.md]]',
+      '- [[config.json|run config]]',
+      '- [[CHANGELOG]]',
+      '- [[src/notes file.txt]]',
+      '- [[lat.md/topic]]',
+      '- [[lat.md/README.md]]',
+      '- [[src|sources]]',
+      '- [[blob.bin]]',
+      '- [[missing.json]]',
+      '- [[config.json#key]]',
+      '',
+    ].join('\n'),
+  );
+
+  const store = await createViewStore(latDir, root, {
+    watch: false,
+    git: false,
+  });
+  try {
+    const html = documentTreeToHtml((await store.getDocument('lat.md')).tree);
+    expect(html).toContain(
+      '<a href="/@ui/preview/guide/my%20guide.md">project guide</a>',
+    );
+    expect(html).toContain(
+      '<a href="/@ui/preview/guide/my%20guide.md">guide/my guide.md</a>',
+    );
+    expect(html).toMatch(
+      /<a href="\/@ui\/code\/config\.json\?from=[^"]+"[^>]*>run config<\/a>/,
+    );
+    expect(html).toMatch(/<a href="\/@ui\/code\/CHANGELOG\?from=[^"]+"/);
+    expect(html).toMatch(
+      /<a href="\/@ui\/code\/src\/notes%20file\.txt\?from=[^"]+"/,
+    );
+    expect(html).toContain('<a href="/topic/topic">lat.md/topic</a>');
+    expect(html).toContain('<a href="/README"');
+    // Valid targets without a view keep their label but no destination.
+    for (const label of ['sources', 'blob.bin']) {
+      expect(html).toContain(
+        `<span class="wiki-link-unavailable" title="Lat UI cannot open this path">${label}</span>`,
+      );
+    }
+    // Broken targets stay visible as authored wiki syntax.
+    expect(html).toContain('[[missing.json]]');
+    expect(html).toContain('[[config.json#key]]');
+
+    expect((await store.getSource('config.json', '')).content).toContain('ok');
+  } finally {
+    await store.close();
+  }
+
+  const output = join(root, 'site');
+  await buildStaticView(ctx, output, { clientDir });
+  for (const shell of [
+    '@ui/preview/guide/my guide.md/index.html',
+    '@ui/code/config.json/index.html',
+    '@ui/code/src/notes file.txt/index.html',
+  ]) {
+    await expect(readFile(join(output, shell), 'utf8')).resolves.toContain(
+      'Shell',
+    );
+  }
+});

@@ -287,6 +287,12 @@ Every resolved wiki link shows the total number of distinct reference locations 
 
 Source-symbol totals cover the exact symbol, while file-only source totals include references to any symbol in that file. Totals below two, unresolved links, and ambiguous links show no count.
 
+## Opens repository path wiki links
+
+Fragment-less wiki links to project files open the view that can show them: previews for Markdown outside the vault, the code viewer for other text, and the index document for a vault directory.
+
+Static exports emit the same preview and source routes. Directories and binary files, which validate but have no view, keep their label without a destination; broken targets remain authored wiki syntax with a diagnostic.
+
 ## Serves source definitions securely
 
 Source routes return supported project files and optional symbol ranges while rejecting traversal, unsupported extensions, missing symbols, and files outside the project root.
