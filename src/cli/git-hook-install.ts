@@ -14,7 +14,17 @@ import type { AgentInvocation } from './agent-invocation.js';
 
 export { isGitWorktree } from '@lat.md/core/init-version';
 
-const MARKER = '# lat git-pre-commit v1 sha256=';
+type GitHook = {
+  event: string;
+  configName: string;
+  manualCommand: string;
+  configuredDetail: string;
+  unavailable: string;
+  run: (command: string) => string;
+  legacyIntegration: (top: string, hooksPath: string) => string | undefined;
+};
+
+const marker = (event: string) => `# lat git-${event} v1 sha256=`;
 const digest = (text: string) =>
   createHash('sha256').update(text).digest('hex');
 const quote = (text: string) => "'" + text.replace(/'/g, "'\\''") + "'";
@@ -35,33 +45,52 @@ export type GitHookInstallation = {
   detail: string;
 };
 
-function hookScript(invocation: AgentInvocation): string {
+function hookScript(hook: GitHook, invocation: AgentInvocation): string {
   const { command, args } = invocation;
   const words = [command, ...args].map((arg) =>
     quote(process.platform === 'win32' ? arg.replace(/\\/g, '/') : arg),
   );
-  // A removed Node/Lat installation must never strand a manual commit.
+  // A removed Node/Lat installation must never strand a Git operation.
   const entry = args.at(-1);
   const body =
     `# Installed by lat init. Re-run lat init to update.\n` +
-    `if ! command -v ${words[0]} >/dev/null 2>&1; then\n  echo 'Lat hook unavailable; run lat init to repair it.' >&2\n  exit 0\nfi\n` +
+    `if ! command -v ${words[0]} >/dev/null 2>&1; then\n  echo '${hook.unavailable}' >&2\n  exit 0\nfi\n` +
     (entry
-      ? `if [ ! -f ${words.at(-1)} ]; then\n  echo 'Lat hook unavailable; run lat init to repair it.' >&2\n  exit 0\nfi\n`
+      ? `if [ ! -f ${words.at(-1)} ]; then\n  echo '${hook.unavailable}' >&2\n  exit 0\nfi\n`
       : '') +
-    `exec ${words.join(' ')} hook git-pre-commit\n`;
-  return `#!/bin/sh\n${MARKER}${digest(body)}\n${body}`;
+    hook.run(words.join(' '));
+  return `#!/bin/sh\n${marker(hook.event)}${digest(body)}\n${body}`;
 }
 
-function isUnmodifiedLatHook(content: string): boolean {
+function isUnmodifiedLatHook(event: string, content: string): boolean {
   const lines = content.split('\n');
   return (
     lines[0] === '#!/bin/sh' &&
-    lines[1] === MARKER + digest(lines.slice(2).join('\n'))
+    lines[1] === marker(event) + digest(lines.slice(2).join('\n'))
   );
 }
 
+const preCommit: GitHook = {
+  event: 'pre-commit',
+  configName: 'hook.lat-md',
+  manualCommand: 'lat hook git-pre-commit',
+  configuredDetail:
+    'Repository config hook.lat-md (pre-commit). Runs before traditional hook scripts; workflows that stage files must run Lat again after staging.',
+  unavailable: 'Lat hook unavailable; run lat init to repair it.',
+  run: (command) => `exec ${command} hook git-pre-commit\n`,
+  legacyIntegration: preCommitIntegration,
+};
+
 /** Preserve custom hooks and configuration on both installation paths. */
 export function installGitHook(
+  root: string,
+  invocation: AgentInvocation,
+): GitHookInstallation {
+  return installHook(preCommit, root, invocation);
+}
+
+function installHook(
+  hook: GitHook,
   root: string,
   invocation: AgentInvocation,
 ): GitHookInstallation {
@@ -90,12 +119,23 @@ export function installGitHook(
   try {
     configuredHooks = supportsConfiguredHooks(git(['--version']));
   } catch {}
-  if (configuredHooks) return installConfiguredHook(common, invocation, git);
-  const command = 'lat hook git-pre-commit';
+  if (configuredHooks)
+    return installConfiguredHook(hook, common, invocation, git);
   let hooksPath = '';
   try {
     hooksPath = git(['config', '--get', 'core.hooksPath']);
   } catch {}
+  const detail = hook.legacyIntegration(top, hooksPath);
+  if (detail) return { status: 'integration required', detail };
+  const path = join(common, 'hooks', hook.event);
+  return installLauncher(hook, common, path, hookScript(hook, invocation));
+}
+
+function preCommitIntegration(
+  top: string,
+  hooksPath: string,
+): string | undefined {
+  const command = preCommit.manualCommand;
   const manager = existsSync(join(top, '.pre-commit-config.yaml'))
     ? 'pre-commit'
     : existsSync(join(top, '.husky'))
@@ -117,21 +157,18 @@ export function installGitHook(
           : manager === 'Lefthook'
             ? `Add a pre-commit command with run: ${command} to your Lefthook configuration, after any staging commands.`
             : `Add \`${command}\` to the existing pre-commit workflow.`;
-    return {
-      status: 'integration required',
-      detail: `${manager ?? `core.hooksPath=${hooksPath}`} preserved. ${instruction} Lat has not installed a Git hook.`,
-    };
+    return `${manager ?? `core.hooksPath=${hooksPath}`} preserved. ${instruction} Lat has not installed a Git hook.`;
   }
-  const path = join(common, 'hooks', 'pre-commit');
-  return installLauncher(common, path, hookScript(invocation));
 }
 
 function installConfiguredHook(
+  hook: GitHook,
   common: string,
   invocation: AgentInvocation,
   git: (args: string[]) => string,
 ): GitHookInstallation {
-  const path = join(common, 'hooks', 'lat-pre-commit');
+  const { event, configName, manualCommand } = hook;
+  const path = join(common, 'hooks', `lat-${event}`);
   const command = `sh ${quote(shellPath(path))}`;
   let config = '';
   try {
@@ -140,7 +177,7 @@ function installConfiguredHook(
       '--null',
       '--show-scope',
       '--get-regexp',
-      '^hook\\.lat-md\\.',
+      `^${configName.replace('.', '\\.')}\\.`,
     ]);
   } catch (error) {
     // Exit 1 means no matching keys. Other errors must not be mistaken for absence.
@@ -148,66 +185,69 @@ function installConfiguredHook(
   }
   const entries = config ? config.split('\0').slice(0, -1) : [];
   const expected = new Set([
-    `hook.lat-md.command\n${command}`,
-    'hook.lat-md.event\npre-commit',
+    `${configName}.command\n${command}`,
+    `${configName}.event\n${event}`,
   ]);
   for (let i = 0; i < entries.length; i += 2) {
     if (entries[i] !== 'local' || !expected.delete(entries[i + 1])) {
       return {
         status: 'integration required',
-        detail:
-          'Existing hook.lat-md configuration preserved (including overrides or disabled hooks). Integrate `lat hook git-pre-commit` into your existing workflow.',
+        detail: `Existing ${configName} configuration preserved (including overrides or disabled hooks). Integrate \`${manualCommand}\` into your existing workflow.`,
       };
     }
   }
   // Do not claim somebody else's partial configuration with just an event.
-  if (entries.length && expected.has(`hook.lat-md.command\n${command}`)) {
+  if (entries.length && expected.has(`${configName}.command\n${command}`)) {
     return {
       status: 'integration required',
-      detail:
-        'Existing hook.lat-md configuration preserved. Add `lat hook git-pre-commit` to its workflow.',
+      detail: `Existing ${configName} configuration preserved. Add \`${manualCommand}\` to its workflow.`,
     };
   }
-  const legacy = join(common, 'hooks', 'pre-commit');
+  const legacy = join(common, 'hooks', event);
   let migrate = false;
   try {
     const info = lstatSync(legacy);
     if (info.isFile() && !info.isSymbolicLink()) {
       const content = readFileSync(projectWritePath(common, legacy), 'utf8');
-      migrate = isUnmodifiedLatHook(content);
-      if (!migrate && content.includes(MARKER)) {
+      migrate = isUnmodifiedLatHook(event, content);
+      if (!migrate && content.includes(marker(event))) {
         return {
           status: 'integration required',
-          detail: `Edited Lat hook ${legacy} preserved. Integrate \`lat hook git-pre-commit\` manually to avoid running it twice.`,
+          detail: `Edited Lat hook ${legacy} preserved. Integrate \`${manualCommand}\` manually to avoid running it twice.`,
         };
       }
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
-  const launcher = installLauncher(common, path, hookScript(invocation));
+  const launcher = installLauncher(
+    hook,
+    common,
+    path,
+    hookScript(hook, invocation),
+  );
   if (launcher.status === 'integration required') return launcher;
   const configured = entries.length === 4;
   if (!configured) {
-    git(['config', '--local', '--replace-all', 'hook.lat-md.command', command]);
     git([
       'config',
       '--local',
       '--replace-all',
-      'hook.lat-md.event',
-      'pre-commit',
+      `${configName}.command`,
+      command,
     ]);
+    git(['config', '--local', '--replace-all', `${configName}.event`, event]);
   }
   // Only remove the old owned launcher once the replacement is configured.
   if (migrate) unlinkSync(projectWritePath(common, legacy));
   return {
     status: configured && !migrate ? launcher.status : 'installed',
-    detail:
-      'Repository config hook.lat-md (pre-commit). Runs before traditional hook scripts; workflows that stage files must run Lat again after staging.',
+    detail: hook.configuredDetail,
   };
 }
 
 function installLauncher(
+  hook: GitHook,
   common: string,
   path: string,
   content: string,
@@ -217,11 +257,14 @@ function installLauncher(
     if (
       !info.isFile() ||
       info.isSymbolicLink() ||
-      !isUnmodifiedLatHook(readFileSync(projectWritePath(common, path), 'utf8'))
+      !isUnmodifiedLatHook(
+        hook.event,
+        readFileSync(projectWritePath(common, path), 'utf8'),
+      )
     ) {
       return {
         status: 'integration required',
-        detail: `Existing ${path} preserved. Add \`lat hook git-pre-commit\` to its workflow; preserve existing exit codes. Lat has not installed a Git hook.`,
+        detail: `Existing ${path} preserved. Add \`${hook.manualCommand}\` to its workflow; preserve existing exit codes. Lat has not installed a Git hook.`,
       };
     }
     // Windows does not expose Unix executable bits; Git runs the shell hook there.

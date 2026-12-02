@@ -213,7 +213,7 @@ At the very start, before any steps, init prints the ASCII `lat.md` logo (cyan, 
 Sets up shared instructions and prompt plus completion hooks by default. The [[cli#init#Experiments|commit-hooks experiment]] keeps prompt context and moves validation to Git.
 
 - `AGENTS.md` — created in the shared step using marker-based append mode, preserving user content outside the managed markers. Init does not create or update `CLAUDE.md`; existing files are left untouched.
-- [[src/cli/init.ts#syncLatHooks]] refreshes Lat commands in `.claude/settings.json` while preserving unrelated commands and metadata, including mixed entries. The stable workflow installs both events; the commit-hooks experiment installs only prompt context. Both hooks call [[cli#hook]]:
+- [[src/cli/agent-setup.ts#syncLatHooks]] refreshes Lat commands in `.claude/settings.json` while preserving unrelated commands and metadata, including mixed entries. The stable workflow installs both events; the commit-hooks experiment installs only prompt context. Both hooks call [[cli#hook]]:
   - `UserPromptSubmit` → `lat hook claude UserPromptSubmit` — injects lat.md workflow reminders, auto-resolves `[[refs]]` in the prompt
   - `Stop` → `lat hook claude Stop` — reminds the agent to update `lat.md/` before finishing
 - `.claude/skills/lat-md/SKILL.md` — skill spec generated from `templates/skill/SKILL.md`. Teaches the agent how to author and maintain `lat.md/` files. Claude Code discovers it automatically from `.claude/skills/`.
@@ -236,7 +236,7 @@ The commit-hooks experiment needs a commit to hook into. Outside a Git worktree,
 
 After experiment selection, [[packages/core/src/init-version.ts#isGitWorktree]] tests the target of an opted-in init. Without Git, init warns that Lat works best where `lat check` can be enforced as a pre-commit hook and suggests running `git init` before `lat init`. An interactive user may stop there, leaving saved choices and agent files untouched, or continue without Git.
 
-Continuing asks whether `lat check` may be enforced through coding agent hooks instead. The answer selects the run's [[src/cli/init.ts#Workflow]]:
+Continuing asks whether `lat check` may be enforced through coding agent hooks instead. The answer selects the run's [[src/cli/agent-setup.ts#Workflow]]:
 
 - **commit** — opted in, inside Git. Installs the [[cli#init#Git hook installation|Git hook]]; agents get prompt context only.
 - **completion** — opted in, no Git, hooks accepted. Keeps Claude/Codex `Stop` hooks and the Cursor `stop` hook, and enables the Pi and OpenCode completion callbacks. Noninteractive runs use this workflow without asking.
@@ -450,7 +450,7 @@ Start the MCP (Model Context Protocol) server over stdio. Exposes lat.md tools t
 
 Usage: `lat mcp`
 
-Clients invoke this as `lat mcp`. The `lat init` wizard registers the MCP server using the absolute path to the current `lat` binary, so it works regardless of how `lat` was installed. The server exposes six tools:
+Clients invoke this as `lat mcp`. The `lat init` wizard uses [[src/cli/mcp-config.ts#writeMcpServer]] to merge a registration into agent configuration while preserving existing entries. The command follows the chosen invocation style, using the Node entry point for Windows npm installs. The server exposes six tools:
 
 - **lat_locate** — find sections by name (wraps [[cli#locate]])
 - **lat_section** — show section content with outgoing/incoming refs (wraps [[cli#section]])
