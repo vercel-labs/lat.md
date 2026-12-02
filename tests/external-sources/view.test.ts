@@ -161,6 +161,10 @@ describe.sequential('external source view', () => {
         expect(html(externalDocument.document)).not.toContain(
           'href="appendix.md"',
         );
+        // Wiki links resolved to UI routes must survive the relative-link pass.
+        expect(html(externalDocument.document)).toMatch(
+          /<a href="\/@ui\/external\/upstream\/guide\.adoc#navigation"[^>]*>the wiki-linked guide/,
+        );
         expect(externalDocument.document.backReferences).toHaveLength(2);
         expect(
           externalDocument.document.backReferences.find(

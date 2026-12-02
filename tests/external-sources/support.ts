@@ -122,7 +122,7 @@ export async function createExternalGitFixture(
   const commit1 = await git(['rev-parse', 'HEAD'], checkout);
   writeFileSync(
     join(checkout, 'docs', 'guide.md'),
-    '# Guide\n\nPinned guide.\n\n## Navigation\n\nSecond version navigation.\n\nRead the [available reStructuredText guide](guide.rst#navigation) and the [omitted appendix](appendix.md).\n',
+    '# Guide\n\nPinned guide.\n\n## Navigation\n\nSecond version navigation.\n\nRead the [available reStructuredText guide](guide.rst#navigation) and the [omitted appendix](appendix.md).\n\nSee [[guide.adoc#navigation|the wiki-linked guide]].\n',
   );
   writeFileSync(
     join(checkout, 'docs', 'guide.rst'),

@@ -143,7 +143,9 @@ Repository paths are project-root-relative. Lat normalizes wiki-link path separa
 
 [[packages/core/src/repository-path.ts#normalizeRepositoryPath]] owns lexical normalization, while [[packages/core/src/repository-path.ts#inspectRepositoryPath]] resolves the filesystem target and enforces the real-path boundary.
 
-Existence does not imply navigation support: unsupported files and directories validate as references but Lat cannot open them in its UI. A `#fragment` requires either a `lat.md/` section target or a supported source file; directories, extensionless files, and unsupported file formats cannot have fragments.
+The UI opens these targets through [[src/view/repository.ts#repositoryPathLink]]: Markdown outside the vault as a project preview, a vault directory as its index document, vault files as resources, and any other UTF-8 text file in the code viewer. Project directories, binary files, and targets excluded from publication validate but have no view; they render as a plain label without a destination.
+
+A `#fragment` requires either a `lat.md/` section target or a supported source file; directories, extensionless files, and unsupported file formats cannot have fragments.
 
 ### Source Code Links
 

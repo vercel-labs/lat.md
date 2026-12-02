@@ -242,7 +242,7 @@ The total includes the current link. Markdown references deduplicate by source p
 
 Source-symbol links count references to that exact symbol. File-only source links aggregate references to the file and its symbols. Counts below two are omitted, while unresolved or ambiguous links remain authored text without a count.
 
-The wiki-link resolver returns the target URL and count together, letting [[src/view/markdown.ts#renderMarkdown]] append a non-interactive badge inside the existing anchor without extra I/O or document rescans.
+The wiki-link resolver returns the target URL and count together, letting [[src/view/markdown.ts#renderMarkdown]] append a non-interactive badge inside the existing anchor without extra I/O or document rescans. A resolution without a URL marks a [[markdown#Wiki Links#Repository Path Links|valid target the UI cannot open]], rendered as an unlinked label.
 
 ## Source navigation
 

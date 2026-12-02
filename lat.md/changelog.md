@@ -2,6 +2,14 @@
 
 Features, behavior changes, and bug fixes for each Lat release, newest first. Patch releases have their own entries; unreleased changes describe functionality already implemented on this branch.
 
+## 0.13.14
+
+Wiki links to project files open in `lat ui` instead of showing as raw `[[...]]` text.
+
+- Wiki links to Markdown outside `lat.md/` open as a rendered preview, and links to other text files such as JSON, YAML, SQL, shell scripts, and extensionless files open in the code viewer. A link to a `lat.md/` subdirectory opens its index document. Static and server builds include the same pages.
+- Links to project directories and binary files, which `lat check` accepts but the UI has no view for, show their label as plain text rather than wiki syntax.
+- Fixed a 0.13.13 regression where wiki links inside external Markdown documents rendered as unavailable.
+
 ## 0.13.13
 
 `lat ui` opens vaults with documents named after its own pages, such as `search.md`.

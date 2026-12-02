@@ -1,5 +1,6 @@
 import { readFile, realpath } from 'node:fs/promises';
 import {
+  basename,
   dirname,
   extname,
   isAbsolute,
@@ -46,7 +47,11 @@ import {
 } from './references.js';
 import { buildViewTableOfContents } from './table-of-contents.js';
 import { viewSourceTarget } from './source-target.js';
-import { documentUrl } from './document-route.js';
+import { documentResourceUrl, documentUrl } from './document-route.js';
+import {
+  inspectRepositoryPath,
+  normalizeRepositoryPath,
+} from '@lat.md/core/repository-path';
 
 export class ViewDocumentNotFoundError extends Error {}
 export class ViewSourceNotFoundError extends Error {}
@@ -132,7 +137,7 @@ function externalDocumentLink(
     href.startsWith('?') ||
     href.startsWith('//') ||
     /^[a-z][a-z\d+.-]*:/i.test(href) ||
-    /^\/external(?:\/|$)/.test(href)
+    /^\/@ui\/external(?:\/|$)/.test(href)
   ) {
     return undefined;
   }
@@ -253,7 +258,7 @@ export async function createMarkdownWikiLinkResolver(
   (
     target: string,
     context: { line: number },
-  ) => Promise<{ href: string; referenceCount: number } | null>
+  ) => Promise<{ href: string | null; referenceCount: number } | null>
 > {
   const external =
     externalResolver ?? (await createExternalResolver(latDir, dirname(latDir)));
@@ -304,19 +309,33 @@ export async function createMarkdownWikiLinkResolver(
       };
     }
 
-    const source = viewSourceTarget(target);
-    if (!source || (publishable && !(await publishable(source.path))))
-      return null;
-    try {
-      await readViewSource(latDir, projectRoot, source.path, source.symbol);
+    const originAt = (): SourceReferenceOrigin | undefined => {
       let section: Section | undefined;
       for (const candidate of currentSections) {
         if (candidate.startLine > context.line) break;
         section = candidate;
       }
-      const origin = section
+      return section
         ? { sectionId: section.id, line: context.line }
         : undefined;
+    };
+
+    const source = viewSourceTarget(target);
+    if (!source) {
+      return repositoryPathLink(
+        latDir,
+        projectRoot,
+        target,
+        originAt,
+        publishable,
+      );
+    }
+    // Valid but unpublished targets keep their label without a destination.
+    if (publishable && !(await publishable(source.path)))
+      return { href: null, referenceCount: 0 };
+    try {
+      await readViewSource(latDir, projectRoot, source.path, source.symbol);
+      const origin = originAt();
       return {
         href: sourceUrl(source.path, source.symbol, origin),
         referenceCount:
@@ -327,6 +346,57 @@ export async function createMarkdownWikiLinkResolver(
       throw error;
     }
   };
+}
+
+/**
+ * Link a fragment-less repository path that is neither a vault section nor a
+ * supported source file. Markdown opens as a preview, vault files as
+ * resources, and other UTF-8 text in the code viewer. Existing targets the UI
+ * has no view for (directories, binary files) resolve without an href, so they
+ * render as a plain label instead of broken-looking wiki syntax.
+ */
+async function repositoryPathLink(
+  latDir: string,
+  projectRoot: string,
+  target: string,
+  origin: () => SourceReferenceOrigin | undefined,
+  publishable?: (path: string) => Promise<boolean>,
+): Promise<{ href: string | null; referenceCount: number } | null> {
+  if (target.includes('#')) return null;
+  const path = normalizeRepositoryPath(target);
+  if (!path) return null;
+  const inspected = await inspectRepositoryPath(projectRoot, path);
+  if (inspected.kind !== 'file' && inspected.kind !== 'directory') return null;
+
+  const link = (href: string | null) => ({ href, referenceCount: 0 });
+  if (publishable && !(await publishable(path))) return link(null);
+  const vaultPrefix = `${toPosix(relative(projectRoot, latDir))}/`;
+  const vaultPath = path.startsWith(vaultPrefix)
+    ? path.slice(vaultPrefix.length)
+    : null;
+  if (inspected.kind === 'directory') {
+    // A vault directory opens its index document, like the sidebar does.
+    if (vaultPath === null) return link(null);
+    const index = `${vaultPath}/${basename(vaultPath)}.md`;
+    const indexFile = await inspectRepositoryPath(
+      projectRoot,
+      vaultPrefix + index,
+    );
+    return link(indexFile.kind === 'file' ? documentUrl(index) : null);
+  }
+  if (extname(path).toLowerCase() === '.md') {
+    // Vault documents with sections were resolved above as section targets.
+    if (vaultPath !== null) return link(documentUrl(vaultPath));
+    return link(path.includes('@') ? null : documentUrl(`@/${path}`));
+  }
+  if (vaultPath !== null) return link(documentResourceUrl(vaultPath));
+  try {
+    await readViewSource(latDir, projectRoot, path);
+  } catch (error) {
+    if (error instanceof ViewSourceNotFoundError) return link(null);
+    throw error;
+  }
+  return link(sourceUrl(path, '', origin()));
 }
 
 /** Resolve and render one configured external file through the normal view models. */
