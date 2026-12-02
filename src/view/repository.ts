@@ -73,7 +73,7 @@ function sourceUrl(
   }
   const search = query.size > 0 ? `?${query}` : '';
   const fragment = symbol ? `#${encodeURIComponent(symbol)}` : '';
-  return `/code/${encodedPath}${search}${fragment}`;
+  return `/@ui/code/${encodedPath}${search}${fragment}`;
 }
 
 export function externalUrl(target: string): string {
@@ -84,7 +84,7 @@ export function externalUrl(target: string): string {
     hash === -1 ? target.slice(colon + 1) : target.slice(colon + 1, hash);
   const fragment = hash === -1 ? '' : target.slice(hash + 1);
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
-  return `/external/${encodeURIComponent(handle)}/${encodedPath}${fragment ? `#${encodeURIComponent(fragment)}` : ''}`;
+  return `/@ui/external/${encodeURIComponent(handle)}/${encodedPath}${fragment ? `#${encodeURIComponent(fragment)}` : ''}`;
 }
 
 function baseExternalTarget(identity: string): string {

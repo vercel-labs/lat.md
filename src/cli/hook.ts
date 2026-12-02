@@ -9,6 +9,7 @@ import { getSection, formatSectionOutput } from '@lat.md/core/cli/section';
 import {
   checkMd,
   checkCodeRefs,
+  checkDocumentRoutes,
   checkIndex,
   checkSections,
 } from '@lat.md/core/cli/check';
@@ -263,7 +264,10 @@ async function getStopStatus(latDir: string): Promise<StopStatus> {
   const [md, code, indexErrors, sectionErrors] = await Promise.all([
     checkMd(latDir, projectRoot, run),
     checkCodeRefs(latDir, projectRoot, run),
-    checkIndex(latDir, run),
+    Promise.all([
+      checkIndex(latDir, run),
+      checkDocumentRoutes(latDir, run),
+    ]).then((errors) => errors.flat()),
     checkSections(latDir, projectRoot, run),
   ]);
   const totalErrors =

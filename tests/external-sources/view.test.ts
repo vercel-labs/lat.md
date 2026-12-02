@@ -97,7 +97,7 @@ describe.sequential('external source view', () => {
       externalCa: fixture.ca,
     });
     try {
-      const index = await json<ViewIndex>(`${server.url}api/index`);
+      const index = await json<ViewIndex>(`${server.url}@ui/api/index`);
       expect(index.externalFiles).toEqual([
         {
           handle: 'upstream',
@@ -121,21 +121,25 @@ describe.sequential('external source view', () => {
         },
       ]);
       const document = await json<ViewDocument>(
-        `${server.url}api/document?path=lat.md`,
+        `${server.url}@ui/api/document?path=lat.md`,
       );
       expect(document.tree).toMatchObject({ version: 1, type: 'root' });
       expect(document).not.toHaveProperty('html');
-      expect(html(document)).toContain('/external/upstream/guide#Navigation');
       expect(html(document)).toContain(
-        '/external/upstream/guide.rst#navigation',
+        '/@ui/external/upstream/guide#Navigation',
       );
       expect(html(document)).toContain(
-        '/external/upstream/guide.adoc#navigation',
+        '/@ui/external/upstream/guide.rst#navigation',
       );
-      expect(html(document)).toContain('/external/upstream/widget.ts#widget');
+      expect(html(document)).toContain(
+        '/@ui/external/upstream/guide.adoc#navigation',
+      );
+      expect(html(document)).toContain(
+        '/@ui/external/upstream/widget.ts#widget',
+      );
 
       const externalDocument = await json<ViewExternalDocument>(
-        `${server.url}api/external?target=${encodeURIComponent('upstream:guide.md')}`,
+        `${server.url}@ui/api/external?target=${encodeURIComponent('upstream:guide.md')}`,
       );
       expect(externalDocument.kind).toBe('markdown');
       if (externalDocument.kind === 'markdown') {
@@ -149,7 +153,7 @@ describe.sequential('external source view', () => {
           'Second version navigation.',
         );
         expect(html(externalDocument.document)).toContain(
-          'href="/external/upstream/guide.rst#navigation"',
+          'href="/@ui/external/upstream/guide.rst#navigation"',
         );
         expect(html(externalDocument.document)).toContain(
           '<span class="external-source-link-unavailable" title="Linked file is not included in this Lat project">omitted appendix</span>',
@@ -176,7 +180,7 @@ describe.sequential('external source view', () => {
         ],
       ] as const) {
         const externalDocument = await json<ViewExternalDocument>(
-          `${server.url}api/external?target=${encodeURIComponent(target)}`,
+          `${server.url}@ui/api/external?target=${encodeURIComponent(target)}`,
         );
         expect(externalDocument.kind).toBe('markdown');
         if (externalDocument.kind === 'markdown') {
@@ -191,7 +195,7 @@ describe.sequential('external source view', () => {
             expect(rendered).not.toContain('href="TRANSLATION_REPO_"');
           }
           expect(rendered).toMatch(
-            /href="\/external\/upstream\/guide(?:\.adoc)?#navigation"/,
+            /href="\/@ui\/external\/upstream\/guide(?:\.adoc)?#navigation"/,
           );
           expect(externalDocument.document.tableOfContents).toContainEqual(
             expect.objectContaining({ id: 'navigation', title: 'Navigation' }),
@@ -201,7 +205,7 @@ describe.sequential('external source view', () => {
       }
 
       const externalSource = await json<ViewExternalDocument>(
-        `${server.url}api/external?target=${encodeURIComponent('upstream:widget.ts#widget')}`,
+        `${server.url}@ui/api/external?target=${encodeURIComponent('upstream:widget.ts#widget')}`,
       );
       expect(externalSource.kind).toBe('source');
       if (externalSource.kind === 'source') {
@@ -214,7 +218,7 @@ describe.sequential('external source view', () => {
         ),
       ).toBe(true);
 
-      const graph = await json<ViewGraph>(`${server.url}api/graph`);
+      const graph = await json<ViewGraph>(`${server.url}@ui/api/graph`);
       expect(
         graph.nodes.some(
           (node) =>
@@ -287,7 +291,7 @@ describe.sequential('external source view', () => {
       );
       await changed;
       const refreshed = await json<ViewExternalDocument>(
-        `${server.url}api/external?target=${encodeURIComponent('upstream:guide')}`,
+        `${server.url}@ui/api/external?target=${encodeURIComponent('upstream:guide')}`,
       );
       expect(refreshed.kind).toBe('markdown');
       if (refreshed.kind === 'markdown') {
@@ -316,7 +320,7 @@ describe.sequential('external source view', () => {
     try {
       const generation = server.store.snapshot.generation;
       const external = await json<ViewExternalDocument>(
-        `${server.url}api/external?target=${encodeURIComponent('upstream:guide')}`,
+        `${server.url}@ui/api/external?target=${encodeURIComponent('upstream:guide')}`,
       );
       expect(external.kind).toBe('markdown');
 
@@ -345,7 +349,7 @@ describe.sequential('external source view', () => {
       { git: false, port: 0, watch: false, externalCa: fixture.ca },
     );
     try {
-      const index = await json<ViewIndex>(`${unusedServer.url}api/index`);
+      const index = await json<ViewIndex>(`${unusedServer.url}@ui/api/index`);
       expect(index.externalFiles).toEqual([]);
     } finally {
       await unusedServer.close();
@@ -380,7 +384,10 @@ describe.sequential('external source view', () => {
       externalCa: fixture.ca,
     });
     const manifest = JSON.parse(
-      readFileSync(join(outputDir, 'docs', 'data', 'manifest.json'), 'utf8'),
+      readFileSync(
+        join(outputDir, 'docs', '@ui', 'data', 'manifest.json'),
+        'utf8',
+      ),
     ) as ViewStaticManifest;
     expect(Object.keys(manifest.externals).sort()).toEqual([
       'upstream:guide',
@@ -470,7 +477,15 @@ describe.sequential('external source view', () => {
     }
     expect(
       existsSync(
-        join(outputDir, 'docs', 'external', 'upstream', 'guide', 'index.html'),
+        join(
+          outputDir,
+          'docs',
+          '@ui',
+          'external',
+          'upstream',
+          'guide',
+          'index.html',
+        ),
       ),
     ).toBe(true);
     expect(
@@ -478,6 +493,7 @@ describe.sequential('external source view', () => {
         join(
           outputDir,
           'docs',
+          '@ui',
           'external',
           'upstream',
           'guide.rst',
@@ -490,6 +506,7 @@ describe.sequential('external source view', () => {
         join(
           outputDir,
           'docs',
+          '@ui',
           'external',
           'upstream',
           'guide.adoc',
@@ -519,10 +536,10 @@ describe.sequential('external source view', () => {
       { git: false, port: 0, watch: false, externalCa: fixture.ca },
     );
     try {
-      const index = await json<ViewIndex>(`${brokenServer.url}api/index`);
+      const index = await json<ViewIndex>(`${brokenServer.url}@ui/api/index`);
       expect(index.errorCounts['lat.md']).toBeGreaterThan(0);
       const document = await json<ViewDocument>(
-        `${brokenServer.url}api/document?path=lat.md`,
+        `${brokenServer.url}@ui/api/document?path=lat.md`,
       );
       expect(document.errors[0].target).toBe('upstream:guide#Missing heading');
       expect(html(document)).toContain('markdown-error');

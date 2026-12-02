@@ -427,7 +427,7 @@ export function preloadViewGraph(
         : preloadViewGraph(minimumGeneration, instanceId),
     );
   }
-  const request = fetchViewJson<ViewGraph>('/api/graph').then((graph) => {
+  const request = fetchViewJson<ViewGraph>('/@ui/api/graph').then((graph) => {
     if (viewGraphInstanceId === instanceId) cachedViewGraph = graph;
     return graph;
   });
@@ -510,7 +510,7 @@ function GraphInspector({
     });
     const request = node.externalTarget
       ? fetchViewJson<ViewExternalDocument>(
-          `/api/external?target=${encodeURIComponent(node.externalTarget)}`,
+          `/@ui/api/external?target=${encodeURIComponent(node.externalTarget)}`,
           controller.signal,
         ).then((external) =>
           setContent(
@@ -521,11 +521,11 @@ function GraphInspector({
         )
       : node.kind === 'document'
         ? fetchViewJson<ViewDocument>(
-            `/api/document?path=${encodeURIComponent(node.documentPath ?? '')}`,
+            `/@ui/api/document?path=${encodeURIComponent(node.documentPath ?? '')}`,
             controller.signal,
           ).then((document) => setContent({ kind: 'markdown', document }))
         : fetchViewJson<ViewSourceDocument>(
-            `/api/source?${sourceQuery}`,
+            `/@ui/api/source?${sourceQuery}`,
             controller.signal,
           ).then((source) => setContent({ kind: 'source', source }));
     request.catch((reason: Error) => {
@@ -724,7 +724,7 @@ export default function GraphView({
 
     const timeout = window.setTimeout(() => {
       void fetchViewJson<ViewSearchResponse>(
-        `/api/search?query=${encodeURIComponent(normalizedQuery)}`,
+        `/@ui/api/search?query=${encodeURIComponent(normalizedQuery)}`,
         controller.signal,
       )
         .then((response) => {

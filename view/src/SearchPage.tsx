@@ -85,7 +85,7 @@ export function SearchPage({
     const timeout = window.setTimeout(() => {
       setLoading(true);
       void fetchViewJson<ViewSearchResponse>(
-        `/api/search?query=${encodeURIComponent(normalized)}`,
+        `/@ui/api/search?query=${encodeURIComponent(normalized)}`,
         controller.signal,
       )
         .then((response) => {

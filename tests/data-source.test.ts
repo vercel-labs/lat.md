@@ -27,7 +27,9 @@ describe('view data source', () => {
       }),
     );
 
-    const request = fetchViewJson<{ ok: boolean }>('/api/document?path=x.md');
+    const request = fetchViewJson<{ ok: boolean }>(
+      '/@ui/api/document?path=x.md',
+    );
     const rejected = expect(request).rejects.toMatchObject({
       name: 'TimeoutError',
       message: 'The server did not respond in time. Try again.',
@@ -49,7 +51,7 @@ describe('view data source', () => {
     vi.stubGlobal('fetch', recoveredFetch);
 
     await expect(
-      fetchViewJson<{ ok: boolean }>('/api/external'),
+      fetchViewJson<{ ok: boolean }>('/@ui/api/external'),
     ).resolves.toEqual({ ok: true });
     expect(recoveredFetch).toHaveBeenCalledTimes(2);
 
@@ -58,7 +60,7 @@ describe('view data source', () => {
       .mockRejectedValue(new DOMException('Aborted', 'AbortError'));
     vi.stubGlobal('fetch', interruptedFetch);
 
-    await expect(fetchViewJson('/api/external')).rejects.toMatchObject({
+    await expect(fetchViewJson('/@ui/api/external')).rejects.toMatchObject({
       name: 'NetworkError',
       message: 'The server connection was interrupted. Try again.',
     });
@@ -74,7 +76,7 @@ describe('view data source', () => {
     vi.stubGlobal('fetch', cancelledFetch);
     const controller = new AbortController();
 
-    const request = fetchViewJson('/api/external', controller.signal);
+    const request = fetchViewJson('/@ui/api/external', controller.signal);
     controller.abort();
 
     await expect(request).rejects.toMatchObject({ name: 'AbortError' });

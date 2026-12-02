@@ -41,3 +41,7 @@ Given a checked directory containing an unreferenced file without a `.md` extens
 ## Non-markdown files excluded from index listing
 
 Non-`.md` files do not appear in missing-entry suggestions or index snippets — only markdown files participate in index validation.
+
+## Detects documents the UI cannot route
+
+A vault document whose path contains the reserved `@` fails the full and `index` checks, so `lat ui` never rejects a validated vault; `search.md` passes. Explicit directories are exempt because they are not UI vaults.

@@ -1,6 +1,6 @@
 {
   "name": "@lat.md/server",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shared HTTP runtime for local and deployed lat.md user interfaces",
   "type": "module",
   "license": "MIT",

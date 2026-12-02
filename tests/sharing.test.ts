@@ -103,57 +103,57 @@ it.each([false, true])(
   async (git) => {
     const { get, search, root, markdown } = await fixture(git);
     for (const [path, marker] of [
-      ['/api/source?path=public.ts', 'PUBLIC_SOURCE'],
-      ['/api/source?path=nested.ts', 'NESTED_SOURCE'],
-      ['/api/document?path=@/README.md', 'Readme'],
-      ['/api/document?path=@/guides/deep.md', 'Deep'],
-      ['/resources/@/data.txt', 'PUBLIC_RESOURCE'],
-      ['/resources/image.svg', 'PUBLIC_IMAGE'],
+      ['/@ui/api/source?path=public.ts', 'PUBLIC_SOURCE'],
+      ['/@ui/api/source?path=nested.ts', 'NESTED_SOURCE'],
+      ['/@ui/api/document?path=@/README.md', 'Readme'],
+      ['/@ui/api/document?path=@/guides/deep.md', 'Deep'],
+      ['/@ui/resources/@/data.txt', 'PUBLIC_RESOURCE'],
+      ['/@ui/resources/image.svg', 'PUBLIC_IMAGE'],
     ]) {
       const response = await get(path);
       expect(response.status, path).toBe(200);
       expect(await response.text()).toContain(marker);
     }
     for (const path of [
-      '/api/source?path=.env',
-      '/api/source?path=ignored.ts',
-      '/api/source?path=untracked.ts',
-      '/api/source?path=private.ts',
-      '/api/source?path=foreign.ts',
-      '/api/source?path=lat.md/private.md',
-      '/api/source?path=lat.md/config.local.yaml',
-      '/api/document?path=@/secret.md',
-      '/api/document?path=private.md',
-      '/api/document-source?path=private.md',
+      '/@ui/api/source?path=.env',
+      '/@ui/api/source?path=ignored.ts',
+      '/@ui/api/source?path=untracked.ts',
+      '/@ui/api/source?path=private.ts',
+      '/@ui/api/source?path=foreign.ts',
+      '/@ui/api/source?path=lat.md/private.md',
+      '/@ui/api/source?path=lat.md/config.local.yaml',
+      '/@ui/api/document?path=@/secret.md',
+      '/@ui/api/document?path=private.md',
+      '/@ui/api/document-source?path=private.md',
       '/private.md',
-      '/resources/unlinked.txt',
-      '/resources/config.local.yaml',
-      '/resources/@/.env',
-      '/api/source?path=public.ts%2F..%2F.env',
-      '/resources/%2e%2e%2f.env',
-      '/api/section?query=private.ts',
-      '/api/search?query=PRIVATE',
-      '/api/external?target=upstream:secret.md',
+      '/@ui/resources/unlinked.txt',
+      '/@ui/resources/config.local.yaml',
+      '/@ui/resources/@/.env',
+      '/@ui/api/source?path=public.ts%2F..%2F.env',
+      '/@ui/resources/%2e%2e%2f.env',
+      '/@ui/api/section?query=private.ts',
+      '/@ui/api/search?query=PRIVATE',
+      '/@ui/api/external?target=upstream:secret.md',
     ]) {
       const response = await get(path);
       expect(response.status, path).toBe(404);
       expect(await response.text()).not.toContain('PRIVATE_');
     }
     for (const path of [
-      '/api/index',
-      '/api/graph',
-      '/api/document?path=lat.md',
+      '/@ui/api/index',
+      '/@ui/api/graph',
+      '/@ui/api/document?path=lat.md',
       '/lat.md',
     ]) {
       const response = await get(path);
       expect(response.status).toBe(200);
       expect(await response.text()).not.toContain('PRIVATE_');
     }
-    const gitState = (await (await get('/api/index')).json()).git;
+    const gitState = (await (await get('/@ui/api/index')).json()).git;
     if (git) expect(gitState.files).toEqual({ 'lat.md': 'new' });
     else expect(gitState).toBeNull();
     expect(await (await get('/')).text()).toContain('lat-shared-view');
-    const edit = await get('/api/document?path=lat.md', {
+    const edit = await get('/@ui/api/document?path=lat.md', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -164,8 +164,10 @@ it.each([false, true])(
     expect(edit.status).toBe(405);
     expect(await readFile(join(root, 'lat.md/lat.md'), 'utf8')).toBe(markdown);
     expect(search).not.toHaveBeenCalled();
-    expect((await get('/api/source?path=new.ts')).status).toBe(git ? 404 : 200);
-    expect((await get('/api/document?path=draft.md')).status).toBe(
+    expect((await get('/@ui/api/source?path=new.ts')).status).toBe(
+      git ? 404 : 200,
+    );
+    expect((await get('/@ui/api/document?path=draft.md')).status).toBe(
       git ? 404 : 200,
     );
   },
@@ -195,17 +197,17 @@ it('shows shared Markdown diffs and polls commits without expanding file access'
   await write('lat.md/lat.md', markdown + '\nCurrent wording.\n');
   await write('lat.md/private.md', '# Private\n\nPRIVATE_CHANGED\n');
   await server.store.refresh([join(latDir, 'lat.md')]);
-  expect((await (await get('/api/index')).json()).git.files).toEqual({
+  expect((await (await get('/@ui/api/index')).json()).git.files).toEqual({
     'lat.md': 'modified',
   });
-  const document = await (await get('/api/document?path=lat.md')).json();
+  const document = await (await get('/@ui/api/document?path=lat.md')).json();
   const diff = JSON.stringify(document.gitTree);
   expect(diff).toContain('git-removed');
   expect(diff).toContain('git-added');
   expect(diff).toContain('Previous');
   expect(diff).toContain('Current');
   expect(JSON.stringify(document)).not.toContain('PRIVATE_');
-  expect((await get('/api/source?path=private.ts')).status).toBe(404);
+  expect((await get('/@ui/api/source?path=private.ts')).status).toBe(404);
   git('add', 'lat.md/lat.md');
   git('commit', '-qm', 'Update published Markdown');
   await vi.waitFor(
@@ -215,15 +217,15 @@ it('shows shared Markdown diffs and polls commits without expanding file access'
     { timeout: 5000 },
   );
   expect(
-    (await (await get('/api/document?path=lat.md')).json()).gitTree,
+    (await (await get('/@ui/api/document?path=lat.md')).json()).gitTree,
   ).toBeNull();
 });
 
 it('honors --no-git for shared listeners', async () => {
   const { get } = await fixture(true, '0.0.0.0', false);
-  expect((await (await get('/api/index')).json()).git).toBeNull();
+  expect((await (await get('/@ui/api/index')).json()).git).toBeNull();
   expect(
-    (await (await get('/api/document?path=lat.md')).json()).gitTree,
+    (await (await get('/@ui/api/document?path=lat.md')).json()).gitTree,
   ).toBeNull();
 });
 
@@ -231,25 +233,25 @@ it('revokes removed links and new ignore rules and fails closed on refresh error
   const { server, get, write, latDir, markdown } = await fixture(true);
   await write('lat.md/lat.md', '# Project\n\nNo links.\n');
   await server.store.refresh([join(latDir, 'lat.md')]);
-  expect((await get('/api/source?path=public.ts')).status).toBe(404);
-  expect((await get('/api/document?path=@/README.md')).status).toBe(404);
+  expect((await get('/@ui/api/source?path=public.ts')).status).toBe(404);
+  expect((await get('/@ui/api/document?path=@/README.md')).status).toBe(404);
   await write('lat.md/lat.md', markdown);
   await server.store.refresh([join(latDir, 'lat.md')]);
-  expect((await get('/api/source?path=public.ts')).status).toBe(200);
+  expect((await get('/@ui/api/source?path=public.ts')).status).toBe(200);
   await write(
     '.gitignore',
     'public.ts\nlat.md/private.md\nignored.ts\nuntracked.ts\n',
   );
   await server.store.refresh(['.gitignore']);
-  expect((await get('/api/source?path=public.ts')).status).toBe(404);
+  expect((await get('/@ui/api/source?path=public.ts')).status).toBe(404);
   await write('.gitignore', 'lat.md/\n');
   await expect(server.store.refresh(['.gitignore'])).rejects.toThrow(
     'No shareable Markdown',
   );
-  expect((await get('/api/index')).status).toBe(500);
+  expect((await get('/@ui/api/index')).status).toBe(500);
   await write('.gitignore', 'lat.md/private.md\nignored.ts\nuntracked.ts\n');
   await server.store.refresh(['.gitignore']);
-  expect((await get('/api/source?path=public.ts')).status).toBe(200);
+  expect((await get('/@ui/api/source?path=public.ts')).status).toBe(200);
 });
 
 it('reports an untracked vault as a sharing error instead of crashing', async () => {
@@ -276,12 +278,12 @@ it('rejects a shared path replaced by a symlink to an unlinked public file', asy
   const { root, get } = await fixture(true);
   await rm(join(root, 'public.ts'));
   await symlink(join(root, 'private.ts'), join(root, 'public.ts'));
-  expect((await get('/api/source?path=public.ts')).status).toBe(404);
+  expect((await get('/@ui/api/source?path=public.ts')).status).toBe(404);
 });
 
 it('retains private browsing and editing only on literal loopback listeners', async () => {
   const { get } = await fixture(false, '127.0.0.1');
-  expect(await (await get('/api/source?path=.env')).text()).toContain(
+  expect(await (await get('/@ui/api/source?path=.env')).text()).toContain(
     'PRIVATE_ENV',
   );
   expect(await (await get('/')).text()).not.toContain('lat-shared-view');
@@ -300,7 +302,7 @@ it('retains private browsing and editing only on literal loopback listeners', as
 it('shares linked pinned external files without local overrides or local authorization', async () => {
   const upstream = await createExternalGitFixture({
     'docs/guide.md':
-      '# Guide\n\nREMOTE_PUBLIC [Local](/code/private.ts) [[private.ts#secret]]\n',
+      '# Guide\n\nREMOTE_PUBLIC [Local](/@ui/code/private.ts) [[private.ts#secret]]\n',
     'docs/secret.md': '# Secret\n\nPRIVATE_REMOTE_UNLINKED\n',
   });
   try {
@@ -339,18 +341,18 @@ it('shares linked pinned external files without local overrides or local authori
     const url = new URL(server.url);
     url.hostname = '127.0.0.1';
     const shared = await fetch(
-      new URL('/api/external?target=upstream:guide.md', url),
+      new URL('/@ui/api/external?target=upstream:guide.md', url),
     );
     expect(shared.status).toBe(200);
     const content = await shared.text();
     expect(content).toContain('REMOTE_PUBLIC');
     expect(content).not.toContain('PRIVATE_');
     expect(
-      (await fetch(new URL('/api/external?target=upstream:secret.md', url)))
+      (await fetch(new URL('/@ui/api/external?target=upstream:secret.md', url)))
         .status,
     ).toBe(404);
     expect(
-      (await fetch(new URL('/api/source?path=private.ts', url))).status,
+      (await fetch(new URL('/@ui/api/source?path=private.ts', url))).status,
     ).toBe(404);
   } finally {
     await upstream.close();

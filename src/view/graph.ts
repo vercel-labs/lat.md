@@ -38,7 +38,7 @@ function encodedPath(path: string): string {
 function sourceUrl(path: string, symbol = '', line = 0): string {
   const search = line > 0 ? `?at=${line}` : '';
   const fragment = symbol ? `#${encodeURIComponent(symbol)}` : '';
-  return `/code/${encodedPath(path)}${search}${fragment}`;
+  return `/@ui/code/${encodedPath(path)}${search}${fragment}`;
 }
 
 function externalUrl(target: string): string {
@@ -48,7 +48,7 @@ function externalUrl(target: string): string {
   const path =
     hash === -1 ? target.slice(colon + 1) : target.slice(colon + 1, hash);
   const fragment = hash === -1 ? '' : target.slice(hash + 1);
-  return `/external/${encodeURIComponent(handle)}/${encodedPath(path)}${fragment ? `#${encodeURIComponent(fragment)}` : ''}`;
+  return `/@ui/external/${encodeURIComponent(handle)}/${encodedPath(path)}${fragment ? `#${encodeURIComponent(fragment)}` : ''}`;
 }
 
 function externalNodeTarget(target: ExternalTarget): string {

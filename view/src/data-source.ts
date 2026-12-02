@@ -107,7 +107,7 @@ export function fetchViewDocumentSource(
     return Promise.reject(new Error('Static views cannot edit documents'));
   }
   return fetchJsonFile<ViewDocumentSource>(
-    `/api/document-source?path=${encodeURIComponent(path)}`,
+    `/@ui/api/document-source?path=${encodeURIComponent(path)}`,
     signal,
   );
 }
@@ -121,7 +121,7 @@ export function updateViewDocument(
     return Promise.reject(new Error('Static views cannot edit documents'));
   }
   return fetchJsonFile<ViewDocumentEditResponse>(
-    `/api/document?path=${encodeURIComponent(path)}`,
+    `/@ui/api/document?path=${encodeURIComponent(path)}`,
     signal,
     {
       method: 'PATCH',
@@ -176,7 +176,7 @@ function staticManifest(): Promise<ViewStaticManifest> {
   if (initial) return Promise.resolve(initial);
   if (!manifestRequest) {
     manifestRequest = fetchStaticFile<ViewStaticManifest>(
-      'data/manifest.json',
+      '@ui/data/manifest.json',
     ).catch((error) => {
       manifestRequest = null;
       throw error;
@@ -209,7 +209,7 @@ export async function fetchViewJson<T extends object>(
   }
 
   const url = new URL(requestUrl, 'http://lat.local');
-  if (url.pathname === '/api/search') {
+  if (url.pathname === '/@ui/api/search') {
     const endpoint = staticViewSearchApi();
     if (!endpoint) throw new Error('Static views do not include search');
     const target = new URL(endpoint, window.location.origin);
@@ -218,17 +218,17 @@ export async function fetchViewJson<T extends object>(
   }
 
   const manifest = await staticManifest();
-  if (url.pathname === '/api/index') return manifest.index as T;
+  if (url.pathname === '/@ui/api/index') return manifest.index as T;
 
   const initial = staticBootstrap()?.responses[requestUrl];
   if (initial) return initial as T;
 
   let dataPath: string | undefined;
-  if (url.pathname === '/api/graph') {
+  if (url.pathname === '/@ui/api/graph') {
     dataPath = manifest.graph;
-  } else if (url.pathname === '/api/document') {
+  } else if (url.pathname === '/@ui/api/document') {
     dataPath = manifest.documents[url.searchParams.get('path') ?? ''];
-  } else if (url.pathname === '/api/source') {
+  } else if (url.pathname === '/@ui/api/source') {
     const request: ViewStaticSourceRequest = {
       path: url.searchParams.get('path') ?? '',
       symbol: url.searchParams.get('symbol') ?? '',
@@ -243,7 +243,7 @@ export async function fetchViewJson<T extends object>(
       fetchStaticFile<ViewStaticSourceView>(entry.view),
     ]);
     return { ...file, ...view } as ViewSourceDocument as T;
-  } else if (url.pathname === '/api/external') {
+  } else if (url.pathname === '/@ui/api/external') {
     const entry = manifest.externals[url.searchParams.get('target') ?? ''];
     if (!entry) throw new Error('Static external data not found');
     if (entry.kind === 'markdown') {

@@ -196,7 +196,7 @@ describe('directory index navigation', () => {
       { clientDir },
     );
     const manifest = JSON.parse(
-      readFileSync(join(output, 'data', 'manifest.json'), 'utf8'),
+      readFileSync(join(output, '@ui', 'data', 'manifest.json'), 'utf8'),
     ) as ViewStaticManifest;
     expect(manifest.index.directoryOrder).toEqual(updated.directoryOrder);
     expect(

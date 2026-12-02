@@ -11,6 +11,8 @@ export default defineConfig({
   plugins: [react()],
   build: {
     outDir: fileURLToPath(new URL('../dist/src/view/client', import.meta.url)),
+    // Bundled files stay inside the UI namespace so vault paths never collide.
+    assetsDir: '@ui/assets',
     emptyOutDir: true,
     sourcemap: false,
   },

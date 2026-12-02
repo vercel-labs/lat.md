@@ -11,7 +11,7 @@ export function copySectionId(
 
 /** Build the live endpoint that runs `lat section` for one canonical ID. */
 export function sectionOutputRequestUrl(sectionId: string): string {
-  return `/api/section?query=${encodeURIComponent(sectionId)}`;
+  return `/@ui/api/section?query=${encodeURIComponent(sectionId)}`;
 }
 
 /** Navigate to one rendered section and copy its absolute browser URL. */

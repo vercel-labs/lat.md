@@ -34,13 +34,15 @@ Read APIs accept walked vault files and contained project previews, rejecting tr
 
 Local Markdown routes mirror vault-relative paths without a fixed prefix: `guide.md` becomes `/guide`, and the entry document owns `/` in live and exported UIs. Raw Markdown remains at `/<file>.md`, with `text/markdown` from servers and physical files in exports.
 
-Document paths cannot shadow reserved UI namespaces (`api`, `assets`, `data`, `code`, `external`, `resources`, `graph`, and `search`) or generated HTML files. There is no special `docs/` namespace or compatibility alias.
+Everything that is not an authored document lives under [[packages/core/src/document-route.ts#UI_ROUTE_PREFIX]]: `/@ui/api/*`, bundled `/@ui/assets/`, export `/@ui/data/`, `/@ui/code/`, `/@ui/external/`, `/@ui/resources/`, `/@ui/preview/`, `/@ui/graph`, and `/@ui/search`. Documents may therefore use names such as `search.md` or `api/`.
+
+Vault paths cannot contain `@`, which keeps that namespace unshadowable, and cannot collide with generated HTML files. There is no special `docs/` namespace or compatibility alias.
 
 Ordinary relative links to project Markdown outside the vault open rendered, read-only previews through [[src/view/source-target.ts#rewriteLocalFileLink]] and [[src/view/store.ts#ViewStore#getDocument]]. Their project-relative identity is independent of checkout location and distinct from vault documents. Headings, nested links, and linked resources work in live and exported views; previews do not enter the knowledge graph or receive vault structure checks.
 
-[[src/view/document-route.ts#documentPath]] and [[src/view/document-route.ts#documentUrl]] share the internal preview route mapping with the client. [[src/view/document-route.ts#validateDocumentRoutes]] reserves the mapping against authored path collisions.
+[[packages/core/src/document-route.ts#documentPath]] and [[packages/core/src/document-route.ts#documentUrl]] map project previews, whose document ids start with `@/`, to `/@ui/preview/...` routes shared with the client. [[packages/core/src/document-route.ts#validateDocumentRoutes]] reserves the mapping against authored path collisions. The rules live in core so [[cli#check#index]] reports the same collisions through [[packages/core/src/cli/check.ts#checkDocumentRoutes]] before the UI starts.
 
-Relative links to non-Markdown files inside the vault become `/resources/...` routes. The live server reads only real files contained by the vault, while static and server builds copy only resources reached from rendered documents.
+Relative links to non-Markdown files inside the vault become `/@ui/resources/...` routes. The live server reads only real files contained by the vault, while static and server builds copy only resources reached from rendered documents.
 
 ## Document tree protocol
 
@@ -82,7 +84,7 @@ The manifest stores the selected logo text with the document index so the static
 
 Each document route embeds the snapshot manifest and its own document response as inert JSON. Its first render therefore has no manifest-to-document request waterfall; navigation intent prefetches other immutable document payloads before a client-side transition.
 
-The browser reads the snapshot manifest instead of `/api/*`, never opens an event stream, and hides search and runtime command controls.
+The browser reads the snapshot manifest instead of `/@ui/api/*`, never opens an event stream, and hides search and runtime command controls.
 
 Git state is opt-in through `--git-diff <ref>`, which passes [[src/view/static-build.ts#StaticViewBuildOptions|gitBase]] to the view store with polling disabled. The export then keeps the index's Git files, each document's diff tree, and graph Git status; without it, all three are absent and the client hides its Git toggle.
 
@@ -92,7 +94,7 @@ The server build passes its options through to the static build, so `lat ui buil
 
 `--base /path/` prefixes routes, assets, and data and nests the physical payload under the same path. `/` is the default; `--base docs/` normalizes to `/docs/`, without adding another document prefix.
 
-Vite emits lazy chunks, imported CSS, fonts, and renderer dependencies relative to their owning JavaScript or stylesheet. Generated route shells anchor only the entry assets at the configured base, so nested deployments do not leak requests to root `/assets/`.
+Vite emits lazy chunks, imported CSS, fonts, and renderer dependencies relative to their owning JavaScript or stylesheet. Generated route shells anchor only the entry assets at the configured base, so nested deployments do not leak requests to root `/@ui/assets/`.
 
 Relative Markdown links are resolved against their source document before applying the deployment base, preserving nested links and fragments. The entry document owns the base root; `index.html` is only its physical file, and its filename route redirects home.
 
@@ -266,7 +268,7 @@ Escape clears a non-empty query, then returns to the page that opened search. Cl
 
 [[graph#Graph View]] projects cached documents, source targets, and code mentions into a stable directed graph without rescanning at request time. Resolved section relationships roll up to their owning documents.
 
-The graph renderer and projection load on demand; deterministic document/code clusters avoid force simulation. Normal document/source URLs own selection and history; the embedding filter reuses `/api/search` and propagates relative hybrid rank scores into result sizing.
+The graph renderer and projection load on demand; deterministic document/code clusters avoid force simulation. Normal document/source URLs own selection and history; the embedding filter reuses `/@ui/api/search` and propagates relative hybrid rank scores into result sizing.
 
 ## Live request boundaries
 

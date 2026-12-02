@@ -18,6 +18,7 @@ import { plainStyler, type CmdContext } from '@lat.md/core/context';
 import {
   checkMd,
   checkCodeRefs,
+  checkDocumentRoutes,
   checkIndex,
   checkSections,
 } from '@lat.md/core/cli/check';
@@ -2076,6 +2077,28 @@ describe('error-long-body', () => {
       (e) => e.target === 'lat.md/notes#Notes#With Links',
     );
     expect(linkSection).toBeUndefined();
+  });
+});
+
+// --- documents shadowing UI routes ---
+
+describe('error-reserved-route', () => {
+  // @lat: [[check-index#Detects documents the UI cannot route]]
+  it('fails the check for a document inside the reserved UI namespace', async () => {
+    const errors = await checkDocumentRoutes(latDir('error-reserved-route'));
+    expect(errors).toHaveLength(1);
+    expect(errors[0].message).toContain('me@home.md');
+
+    for (const args of [['check'], ['check', 'index']]) {
+      const result = runCli('error-reserved-route', args);
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout + result.stderr).toContain('me@home.md');
+      expect(result.stdout + result.stderr).not.toContain('search.md');
+    }
+    expect(
+      runCli('error-reserved-route', ['check', 'index', '--', 'lat.md'])
+        .exitCode,
+    ).toBe(0);
   });
 });
 
