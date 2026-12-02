@@ -142,6 +142,8 @@ Four checks:
 
 Only `.md` files participate in index validation — non-markdown files are reported separately and excluded from the directory listing.
 
+For the discovered `lat.md/`, the full check and this subcommand also run [[packages/core/src/cli/check.ts#checkDocumentRoutes]]: documents whose paths contain `@`, the [[architecture#Browser Architecture#Runtime boundary|reserved UI namespace]], or collide with exported files are errors, since `lat ui` refuses to serve such a vault. Explicit directories skip this rule.
+
 Directory walking uses [[dev-process#File Walking]] to respect `.gitignore` rules — hidden/ignored entries (`.cache`, `.obsidian`, etc.) are automatically excluded.
 
 ## expand

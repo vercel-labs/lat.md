@@ -187,7 +187,7 @@ export async function buildServerView(
     const staticResult = await dependencies.buildStaticView(ctx, publicDir, {
       ...options,
       basePath,
-      searchApi: `${basePath}api/search`,
+      searchApi: `${basePath}@ui/api/search`,
     });
     const project = await dependencies.analyzeMarkdownProject(
       ctx.latDir,

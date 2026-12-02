@@ -231,13 +231,13 @@ describe('lat ui', () => {
 
   beforeAll(async () => {
     clientDir = mkdtempSync(join(tmpdir(), 'lat-view-client-'));
-    mkdirSync(join(clientDir, 'assets'));
+    mkdirSync(join(clientDir, '@ui', 'assets'), { recursive: true });
     writeFileSync(
       join(clientDir, 'index.html'),
-      '<!doctype html><html><head><script type="module" src="./assets/app.js"></script><link rel="stylesheet" href="./assets/app.css"></head><body><main>lat ui shell</main></body></html>',
+      '<!doctype html><html><head><script type="module" src="./@ui/assets/app.js"></script><link rel="stylesheet" href="./@ui/assets/app.css"></head><body><main>lat ui shell</main></body></html>',
     );
-    writeFileSync(join(clientDir, 'assets', 'app.js'), 'export {};');
-    writeFileSync(join(clientDir, 'assets', 'app.css'), 'main {}');
+    writeFileSync(join(clientDir, '@ui', 'assets', 'app.js'), 'export {};');
+    writeFileSync(join(clientDir, '@ui', 'assets', 'app.css'), 'main {}');
     writeFileSync(
       join(clientDir, 'logo.svg'),
       '<svg xmlns="http://www.w3.org/2000/svg"/>',
@@ -257,7 +257,7 @@ describe('lat ui', () => {
 
   // @lat: [[lat.md/knowledge/view/specs#View Tests#Serves the document index and browser shell]]
   it('serves the document index and browser shell', async () => {
-    const indexResponse = await fetch(new URL('/api/index', view.url));
+    const indexResponse = await fetch(new URL('/@ui/api/index', view.url));
     expect(indexResponse.status).toBe(200);
     expect((await indexResponse.json()) as ViewIndex).toEqual({
       files: ['guide.md', 'lat.md'],
@@ -306,9 +306,9 @@ describe('lat ui', () => {
     expect(shellResponse.headers.get('x-powered-by')).toBeNull();
     const shell = await shellResponse.text();
     expect(shell).toContain('lat ui shell');
-    expect(shell).toContain('src="/assets/app.js"');
-    expect(shell).toContain('href="/assets/app.css"');
-    expect(shell).not.toContain('./assets/');
+    expect(shell).toContain('src="/@ui/assets/app.js"');
+    expect(shell).toContain('href="/@ui/assets/app.css"');
+    expect(shell).not.toContain('./@ui/assets/');
     const contentSecurityPolicy = shellResponse.headers.get(
       'content-security-policy',
     );
@@ -346,25 +346,25 @@ describe('lat ui', () => {
     expect(escapingRawResponse.status).toBe(404);
 
     const resourceResponse = await fetch(
-      new URL('/resources/media/project.svg', view.url),
+      new URL('/@ui/resources/media/project.svg', view.url),
     );
     expect(resourceResponse.status).toBe(200);
     expect(resourceResponse.headers.get('content-type')).toBe('image/svg+xml');
     expect(await resourceResponse.text()).toContain('<circle');
     const missingResourceResponse = await fetch(
-      new URL('/resources/media/missing.svg', view.url),
+      new URL('/@ui/resources/media/missing.svg', view.url),
     );
     expect(missingResourceResponse.status).toBe(404);
     const escapingResourceResponse = await fetch(
-      new URL('/resources/..%2F..%2Fpackage.json', view.url),
+      new URL('/@ui/resources/..%2F..%2Fpackage.json', view.url),
     );
     expect(escapingResourceResponse.status).toBe(404);
 
-    const sourceShell = await fetch(new URL('/code/src/app.ts', view.url));
+    const sourceShell = await fetch(new URL('/@ui/code/src/app.ts', view.url));
     expect(sourceShell.status).toBe(200);
     expect(await sourceShell.text()).toContain('lat ui shell');
 
-    const searchShell = await fetch(new URL('/search', view.url));
+    const searchShell = await fetch(new URL('/@ui/search', view.url));
     expect(searchShell.status).toBe(200);
     expect(await searchShell.text()).toContain('lat ui shell');
 
@@ -405,24 +405,24 @@ describe('lat ui', () => {
     expect(staticViewUrl('/guide/', '/project/')).toBe('/project/guide');
     expect(staticViewUrl('/guide.md', '/project/')).toBe('/project/guide.md');
     expect(staticViewUrl('/lat', '/project/', 'lat.md')).toBe('/project/');
-    expect(staticViewUrl('/graph?node=document%3Alat.md', '/project/')).toBe(
-      '/project/graph/?node=document%3Alat.md',
+    expect(
+      staticViewUrl('/@ui/graph?node=document%3Alat.md', '/project/'),
+    ).toBe('/project/@ui/graph/?node=document%3Alat.md');
+    expect(staticViewUrl('/@ui/resources/media/project.svg', '/project/')).toBe(
+      '/project/@ui/resources/media/project.svg',
     );
-    expect(staticViewUrl('/resources/media/project.svg', '/project/')).toBe(
-      '/project/resources/media/project.svg',
+    expect(staticViewAssetUrl('/@ui/assets/logo.svg', '/project/')).toBe(
+      '/project/@ui/assets/logo.svg',
     );
-    expect(staticViewAssetUrl('/assets/logo.svg', '/project/')).toBe(
-      '/project/assets/logo.svg',
-    );
-    expect(staticViewAssetUrl('/assets/logo.svg', '/')).toBe(
-      '/assets/logo.svg',
+    expect(staticViewAssetUrl('/@ui/assets/logo.svg', '/')).toBe(
+      '/@ui/assets/logo.svg',
     );
     expect(staticViewAssetUrl('/logo.svg', '/project/')).toBe('/logo.svg');
     const staticConfig = encodeURIComponent(
       JSON.stringify({
         basePath: '/project/',
         entry: 'lat.md',
-        searchApi: '/project/api/search',
+        searchApi: '/project/@ui/api/search',
       }),
     );
     vi.stubGlobal('document', {
@@ -430,7 +430,7 @@ describe('lat ui', () => {
     });
     try {
       expect(staticViewBasePath()).toBe('/project/');
-      expect(staticViewSearchApi()).toBe('/project/api/search');
+      expect(staticViewSearchApi()).toBe('/project/@ui/api/search');
       expect(viewPathname('/project/index.html')).toBe('/lat');
       expect(viewPathname('/project/')).toBe('/lat');
       expect(staticViewRoute('lat')).toBe('/project/');
@@ -472,7 +472,7 @@ describe('lat ui', () => {
 
       const payloadDir = join(outputDir, 'project');
       const manifest = JSON.parse(
-        readFileSync(join(payloadDir, 'data', 'manifest.json'), 'utf8'),
+        readFileSync(join(payloadDir, '@ui', 'data', 'manifest.json'), 'utf8'),
       ) as ViewStaticManifest;
       expect(manifest.version).toBe(1);
       expect(manifest.index).toEqual({
@@ -493,7 +493,7 @@ describe('lat ui', () => {
       const sourceFilePaths = new Set(sourceEntries.map((entry) => entry.file));
       expect(sourceFilePaths.size).toBe(1);
       expect([...sourceFilePaths][0]).toMatch(
-        /^data\/source-files\/[a-f0-9]{20}\.json$/,
+        /^@ui\/data\/source-files\/[a-f0-9]{20}\.json$/,
       );
       expect(new Set(sourceEntries.map((entry) => entry.view)).size).toBe(
         sourceEntries.length,
@@ -522,17 +522,17 @@ describe('lat ui', () => {
         'utf8',
       );
       expect(manifest.documents['lat.md']).toBe(
-        `data/documents/${createHash('sha256').update(documentContent).digest('hex').slice(0, 20)}.json`,
+        `@ui/data/documents/${createHash('sha256').update(documentContent).digest('hex').slice(0, 20)}.json`,
       );
       expect(viewDocumentGitHtml(document)).toBeNull();
       expect(viewDocumentHtml(document)).toContain(
         'href="/project/guide#details"',
       );
       expect(viewDocumentHtml(document)).toContain(
-        'href="/project/code/src/app.ts/?from=',
+        'href="/project/@ui/code/src/app.ts/?from=',
       );
       expect(viewDocumentHtml(document)).toContain(
-        'src="/project/resources/media/project.svg"',
+        'src="/project/@ui/resources/media/project.svg"',
       );
 
       const graph = JSON.parse(
@@ -551,26 +551,38 @@ describe('lat ui', () => {
         readFileSync(join(staticContext.latDir, 'lat.md'), 'utf8'),
       );
       expect(
-        existsSync(join(payloadDir, 'code', 'src', 'app.ts', 'index.html')),
+        existsSync(
+          join(payloadDir, '@ui', 'code', 'src', 'app.ts', 'index.html'),
+        ),
       ).toBe(true);
-      expect(existsSync(join(payloadDir, 'data', 'source-files'))).toBe(true);
-      expect(existsSync(join(payloadDir, 'data', 'source-views'))).toBe(true);
-      expect(existsSync(join(payloadDir, 'graph', 'index.html'))).toBe(true);
-      expect(existsSync(join(payloadDir, 'search', 'index.html'))).toBe(false);
-      expect(existsSync(join(payloadDir, 'assets', 'app.js'))).toBe(true);
+      expect(existsSync(join(payloadDir, '@ui', 'data', 'source-files'))).toBe(
+        true,
+      );
+      expect(existsSync(join(payloadDir, '@ui', 'data', 'source-views'))).toBe(
+        true,
+      );
+      expect(existsSync(join(payloadDir, '@ui', 'graph', 'index.html'))).toBe(
+        true,
+      );
+      expect(existsSync(join(payloadDir, '@ui', 'search', 'index.html'))).toBe(
+        false,
+      );
+      expect(existsSync(join(payloadDir, '@ui', 'assets', 'app.js'))).toBe(
+        true,
+      );
       expect(
         readFileSync(
-          join(payloadDir, 'resources', 'media', 'project.svg'),
+          join(payloadDir, '@ui', 'resources', 'media', 'project.svg'),
           'utf8',
         ),
       ).toContain('<circle');
-      expect(existsSync(join(outputDir, 'assets'))).toBe(false);
-      expect(existsSync(join(outputDir, 'data'))).toBe(false);
+      expect(existsSync(join(outputDir, '@ui', 'assets'))).toBe(false);
+      expect(existsSync(join(outputDir, '@ui', 'data'))).toBe(false);
 
       const shell = readFileSync(join(payloadDir, 'index.html'), 'utf8');
-      expect(shell).toContain('/project/assets/app.js');
-      expect(shell).toContain('/project/assets/app.css');
-      expect(shell).not.toContain('./assets/');
+      expect(shell).toContain('/project/@ui/assets/app.js');
+      expect(shell).toContain('/project/@ui/assets/app.css');
+      expect(shell).not.toContain('./@ui/assets/');
       expect(shell).toContain('meta name="lat-static-view"');
       const bootstrapMatch = shell.match(
         /<script id="lat-static-bootstrap" type="application\/json">([^<]+)<\/script>/,
@@ -578,7 +590,7 @@ describe('lat ui', () => {
       expect(bootstrapMatch).not.toBeNull();
       const bootstrap = JSON.parse(bootstrapMatch![1]) as ViewStaticBootstrap;
       expect(bootstrap.manifest).toEqual(manifest);
-      expect(bootstrap.responses['/api/document?path=lat.md']).toEqual(
+      expect(bootstrap.responses['/@ui/api/document?path=lat.md']).toEqual(
         document,
       );
       expect(shell).toContain(
@@ -590,7 +602,7 @@ describe('lat ui', () => {
       const redirect = readFileSync(join(outputDir, 'index.html'), 'utf8');
       expect(redirect).toContain('/project/');
       expect(redirect).toContain('meta name="lat-redirect"');
-      expect(redirect).toContain('src="/project/data/redirect.js"');
+      expect(redirect).toContain('src="/project/@ui/data/redirect.js"');
       expect(redirect).not.toContain('<script>');
       expect(readFileSync(join(payloadDir, 'index.html'), 'utf8')).not.toBe(
         redirect,
@@ -599,7 +611,7 @@ describe('lat ui', () => {
         readFileSync(join(payloadDir, 'lat', 'index.html'), 'utf8'),
       ).toContain('/project/');
       expect(
-        readFileSync(join(payloadDir, 'data', 'redirect.js'), 'utf8'),
+        readFileSync(join(payloadDir, '@ui', 'data', 'redirect.js'), 'utf8'),
       ).toContain('window.location.replace');
 
       await expect(
@@ -657,7 +669,8 @@ describe('lat ui', () => {
     expect(() =>
       validateDocumentRoutes(['lat.md', 'docs/guide.md']),
     ).not.toThrow();
-    for (const path of [
+    // Names of UI pages are ordinary documents: the UI owns only `/@ui/`.
+    const authored = [
       'api/help.md',
       'assets/guide.md',
       'data/page.md',
@@ -666,6 +679,13 @@ describe('lat ui', () => {
       'external/guide.md',
       'resources/page.md',
       'search.md',
+    ];
+    expect(() => validateDocumentRoutes(authored)).not.toThrow();
+    for (const path of authored) {
+      expect(documentPath(`/${path.slice(0, -3)}`)).toBe(path);
+    }
+    for (const path of [
+      '@ui/search.md',
       'index.html.md',
       'nested/index.html.md',
     ]) {
@@ -678,7 +698,7 @@ describe('lat ui', () => {
     expect(documentPath('/nested%2Fguide')).toBeNull();
     expect(documentPath('/%2e%2e/guide')).toBeNull();
     expect(rewriteDocumentLink('assets/logo.svg', 'lat.md')).toBe(
-      '/resources/assets/logo.svg',
+      '/@ui/resources/assets/logo.svg',
     );
     expect(rewriteDocumentLink('../guide.md#details', 'nested/page.md')).toBe(
       '/guide#details',
@@ -738,7 +758,7 @@ describe('lat ui', () => {
           readFileSync(join(payload, 'nested', 'my guide.md'), 'utf8'),
         ).toContain('# Guide');
         const manifest = JSON.parse(
-          readFileSync(join(payload, 'data', 'manifest.json'), 'utf8'),
+          readFileSync(join(payload, '@ui', 'data', 'manifest.json'), 'utf8'),
         ) as ViewStaticManifest;
         const home = JSON.parse(
           readFileSync(join(payload, manifest.documents['lat.md']!), 'utf8'),
@@ -754,7 +774,7 @@ describe('lat ui', () => {
         );
         expect(viewDocumentHtml(guide)).toContain(`href="${basePath}"`);
         const shell = readFileSync(join(payload, 'index.html'), 'utf8');
-        expect(shell).toContain(`src="${basePath}assets/app.js"`);
+        expect(shell).toContain(`src="${basePath}@ui/assets/app.js"`);
         const config = shell.match(
           /name="lat-static-view" content="([^"]+)"/,
         )![1];
@@ -848,7 +868,7 @@ describe('lat ui', () => {
       expect(result.outputDir).toBe(outputDir);
       expect(
         existsSync(
-          join(outputDir, 'public', 'project', 'search', 'index.html'),
+          join(outputDir, 'public', 'project', '@ui', 'search', 'index.html'),
         ),
       ).toBe(true);
       const shell = readFileSync(
@@ -861,7 +881,7 @@ describe('lat ui', () => {
           JSON.stringify({
             basePath: '/project/',
             entry: 'lat.md',
-            searchApi: '/project/api/search',
+            searchApi: '/project/@ui/api/search',
           }),
         ),
       );
@@ -920,7 +940,7 @@ describe('lat ui', () => {
 
       const staticManifest = JSON.parse(
         readFileSync(
-          join(outputDir, 'public', 'project', 'data', 'manifest.json'),
+          join(outputDir, 'public', 'project', '@ui', 'data', 'manifest.json'),
           'utf8',
         ),
       ) as ViewStaticManifest;
@@ -999,7 +1019,7 @@ describe('lat ui', () => {
         expect(await rootResponse.text()).toContain('meta name="lat-redirect"');
 
         const response = await fetch(
-          `${origin}/project/api/search?query=portable`,
+          `${origin}/project/@ui/api/search?query=portable`,
         );
         expect(response.status).toBe(200);
         expect(response.headers.get('x-powered-by')).toBeNull();
@@ -1019,7 +1039,7 @@ describe('lat ui', () => {
         expect(runSearch).toHaveBeenCalledTimes(1);
 
         const searchHead = await fetch(
-          `${origin}/project/api/search?query=portable`,
+          `${origin}/project/@ui/api/search?query=portable`,
           { method: 'HEAD' },
         );
         expect(searchHead.status).toBe(200);
@@ -1047,7 +1067,7 @@ describe('lat ui', () => {
         );
 
         const stableManifest = await fetch(
-          `${origin}/project/data/manifest.json`,
+          `${origin}/project/@ui/data/manifest.json`,
         );
         expect(stableManifest.status).toBe(200);
         expect(stableManifest.headers.get('cache-control')).toBe('no-cache');
@@ -1185,7 +1205,7 @@ describe('lat ui', () => {
         });
         try {
           const manifest = (await (
-            await fetch(`${origin}/project/data/manifest.json`)
+            await fetch(`${origin}/project/@ui/data/manifest.json`)
           ).json()) as ViewStaticManifest;
           for (const path of ['lat.md', 'guide.md']) {
             const model = (await (
@@ -1220,7 +1240,7 @@ describe('lat ui', () => {
         }
 
         for (const asset of ['app.js', 'app.css']) {
-          const response = await fetch(`${origin}/project/assets/${asset}`);
+          const response = await fetch(`${origin}/project/@ui/assets/${asset}`);
           expect(response.status).toBe(200);
           expect(response.headers.get('cache-control')).toBe(
             'public, max-age=31536000, immutable',
@@ -1229,7 +1249,7 @@ describe('lat ui', () => {
         }
 
         const search = await fetch(
-          `${origin}/project/api/search?query=${encodeURIComponent('relative Markdown heading fragments')}`,
+          `${origin}/project/@ui/api/search?query=${encodeURIComponent('relative Markdown heading fragments')}`,
         );
         expect(search.status).toBe(200);
         expect(search.headers.get('cache-control')).toBe('no-store');
@@ -1423,11 +1443,11 @@ describe('lat ui', () => {
     expect(graphStyles).toMatch(
       /\.graph-topbar-graph \.graph-header \{\s*min-height: 48px;/,
     );
-    const shell = await fetch(new URL('/graph', view.url));
+    const shell = await fetch(new URL('/@ui/graph', view.url));
     expect(shell.status).toBe(200);
     expect(await shell.text()).toContain('lat ui shell');
 
-    const response = await fetch(new URL('/api/graph', view.url));
+    const response = await fetch(new URL('/@ui/api/graph', view.url));
     expect(response.status).toBe(200);
     const graph = (await response.json()) as ViewGraph;
     expect(graph.generation).toBe(view.store.snapshot.generation);
@@ -1509,13 +1529,13 @@ describe('lat ui', () => {
     });
 
     expect(graphUrl('document:guide.md')).toBe(
-      '/graph?node=document%3Aguide.md',
+      '/@ui/graph?node=document%3Aguide.md',
     );
     expect(graphNode('?node=document%3Aguide.md')).toBe('document:guide.md');
     const sectionTarget = '/guide#details';
     const targetedGraphUrl = graphUrl('document:guide.md', sectionTarget);
     expect(targetedGraphUrl).toBe(
-      '/graph?node=document%3Aguide.md&target=%2Fguide%23details',
+      '/@ui/graph?node=document%3Aguide.md&target=%2Fguide%23details',
     );
     expect(graphTarget(new URL(targetedGraphUrl, view.url).search)).toBe(
       sectionTarget,
@@ -1537,15 +1557,15 @@ describe('lat ui', () => {
     expect(graphNodeIdForUrl(new URL(sectionTarget, view.url))).toBe(
       'document:guide.md',
     );
-    expect(graphNodeIdForUrl(new URL('/code/src/app.ts?at=5', view.url))).toBe(
-      'code-ref:src/app.ts:5',
-    );
-    expect(graphNodeIdForUrl(new URL('/code/src/app.ts#run', view.url))).toBe(
-      'source:src/app.ts#run',
-    );
+    expect(
+      graphNodeIdForUrl(new URL('/@ui/code/src/app.ts?at=5', view.url)),
+    ).toBe('code-ref:src/app.ts:5');
+    expect(
+      graphNodeIdForUrl(new URL('/@ui/code/src/app.ts#run', view.url)),
+    ).toBe('source:src/app.ts#run');
     expect(
       graphNodeIdForUrl(
-        new URL('/external/upstream/guide#navigation', view.url),
+        new URL('/@ui/external/upstream/guide#navigation', view.url),
         'document',
       ),
     ).toBe('external-document:upstream:guide');
@@ -1577,19 +1597,23 @@ describe('lat ui', () => {
       graphSelectionForUrl(
         graph,
         new URL(
-          '/code/src/app.ts?from=lat.md%2Flat%23View+Project&line=18#run',
+          '/@ui/code/src/app.ts?from=lat.md%2Flat%23View+Project&line=18#run',
           view.url,
         ),
       ),
     ).toEqual({
       nodeId: 'source:src/app.ts#run',
-      target: '/code/src/app.ts?from=lat.md%2Flat%23View+Project&line=18#run',
+      target:
+        '/@ui/code/src/app.ts?from=lat.md%2Flat%23View+Project&line=18#run',
     });
     expect(
-      graphSelectionForUrl(graph, new URL('/code/src/app.ts?at=5', view.url)),
+      graphSelectionForUrl(
+        graph,
+        new URL('/@ui/code/src/app.ts?at=5', view.url),
+      ),
     ).toEqual({
       nodeId: 'code-ref:src/app.ts:5',
-      target: '/code/src/app.ts?at=5',
+      target: '/@ui/code/src/app.ts?at=5',
     });
     expect(
       graphDisplayLabel({
@@ -1666,9 +1690,9 @@ describe('lat ui', () => {
 
   // @lat: [[lat.md/knowledge/view/specs#View Tests#Searches sections with embeddings]]
   it('serves lazily indexed semantic section search', async () => {
-    expect(searchUrl('runner details')).toBe('/search?q=runner+details');
+    expect(searchUrl('runner details')).toBe('/@ui/search?q=runner+details');
     expect(searchQuery('?q=runner+details')).toBe('runner details');
-    expect(searchUrl('')).toBe('/search');
+    expect(searchUrl('')).toBe('/@ui/search');
     expect(searchReturnTo(searchHistoryState('/guide#details'))).toBe(
       '/guide#details',
     );
@@ -1676,9 +1700,11 @@ describe('lat ui', () => {
     expect(searchEscapeAction('runner details')).toBe('clear');
     expect(searchEscapeAction('')).toBe('close');
     expect(searchButtonAction('/guide')).toBe('open');
-    expect(searchButtonAction('/search')).toBe('close');
+    expect(searchButtonAction('/@ui/search')).toBe('close');
 
-    const emptyResponse = await fetch(new URL('/api/search?query=', view.url));
+    const emptyResponse = await fetch(
+      new URL('/@ui/api/search?query=', view.url),
+    );
     expect((await emptyResponse.json()) as ViewSearchResponse).toEqual({
       query: '',
       results: [],
@@ -1686,7 +1712,7 @@ describe('lat ui', () => {
     expect(runIndex).not.toHaveBeenCalled();
 
     const response = await fetch(
-      new URL('/api/search?query=runner%20details', view.url),
+      new URL('/@ui/api/search?query=runner%20details', view.url),
     );
     expect(response.status).toBe(200);
     expect((await response.json()) as ViewSearchResponse).toEqual({
@@ -1710,7 +1736,7 @@ describe('lat ui', () => {
       buildIndex: false,
     });
 
-    await fetch(new URL('/api/search?query=another', view.url));
+    await fetch(new URL('/@ui/api/search?query=another', view.url));
     expect(runIndex).toHaveBeenCalledTimes(1);
   });
 
@@ -1741,7 +1767,7 @@ describe('lat ui', () => {
   // @lat: [[lat.md/knowledge/view/specs#View Tests#Renders Markdown with navigable local links]]
   it('renders Markdown with navigable local links', async () => {
     const response = await fetch(
-      new URL('/api/document?path=lat.md', view.url),
+      new URL('/@ui/api/document?path=lat.md', view.url),
     );
     expect(response.status).toBe(200);
     const document = (await response.json()) as ViewDocument;
@@ -2265,7 +2291,7 @@ describe('lat ui', () => {
     ).toBe(400);
 
     const response = await fetch(
-      new URL('/api/document?path=guide.md', view.url),
+      new URL('/@ui/api/document?path=guide.md', view.url),
     );
     const document = (await response.json()) as ViewDocument;
     expect(document.tableOfContents).toEqual([
@@ -2383,7 +2409,7 @@ describe('lat ui', () => {
   // @lat: [[lat.md/knowledge/view/specs#View Tests#Exposes code-mention frontmatter as metadata]]
   it('exposes code-mention frontmatter as document metadata', async () => {
     const response = await fetch(
-      new URL('/api/document?path=guide.md', view.url),
+      new URL('/@ui/api/document?path=guide.md', view.url),
     );
     const document = (await response.json()) as ViewDocument;
 
@@ -2398,25 +2424,25 @@ describe('lat ui', () => {
         '../../src/new%20file.ts?at=12#hello',
         'nested/guide.md',
       ),
-    ).toBe('/code/src/new%20file.ts?at=12#hello');
+    ).toBe('/@ui/code/src/new%20file.ts?at=12#hello');
     expect(rewriteLocalFileLink('../src/app.ts', 'guide.md')).toBe(
-      '/code/src/app.ts',
+      '/@ui/code/src/app.ts',
     );
     expect(rewriteLocalFileLink('media/image.svg', 'guide.md')).toBe(
-      '/resources/media/image.svg',
+      '/@ui/resources/media/image.svg',
     );
     expect(rewriteLocalFileLink('../guide.md#details', 'nested/guide.md')).toBe(
       '/guide#details',
     );
     for (const url of [
       'https://example.com/app.ts',
-      '/code/src/app.ts',
+      '/@ui/code/src/app.ts',
       '#heading',
     ]) {
       expect(rewriteLocalFileLink(url, 'guide.md')).toBe(url);
     }
     expect(rewriteLocalFileLink('../../outside.ts', 'guide.md')).not.toMatch(
-      /^\/code\//,
+      /^\/@ui\/code\//,
     );
   });
 
@@ -2456,19 +2482,19 @@ describe('lat ui', () => {
       );
       try {
         const response = await fetch(
-          new URL('/api/document?path=nested/guide.md', server.url),
+          new URL('/@ui/api/document?path=nested/guide.md', server.url),
         );
         const doc = (await response.json()) as ViewDocument;
         const html = viewDocumentHtml(doc);
-        expect(html).toContain('href="/code/src/new%20file.ts">inline');
-        expect(html).toContain('href="/code/src/new%20file.ts">reference');
-        expect(html).not.toContain('/resources/src/');
+        expect(html).toContain('href="/@ui/code/src/new%20file.ts">inline');
+        expect(html).toContain('href="/@ui/code/src/new%20file.ts">reference');
+        expect(html).not.toContain('/@ui/resources/src/');
         const shell = await fetch(
-          new URL('/code/src/new%20file.ts', server.url),
+          new URL('/@ui/code/src/new%20file.ts', server.url),
         );
         expect(shell.status).toBe(200);
         const source = await fetch(
-          new URL('/api/source?path=src%2Fnew%20file.ts', server.url),
+          new URL('/@ui/api/source?path=src%2Fnew%20file.ts', server.url),
         );
         expect(source.status).toBe(200);
         expect((await source.json()).content).toBe('export const hello = 1;\n');
@@ -2480,16 +2506,19 @@ describe('lat ui', () => {
         ]) {
           expect(
             rewriteLocalFileLink(`../../src/${name}`, 'nested/guide.md'),
-          ).toBe(`/code/src/${name}`);
+          ).toBe(`/@ui/code/src/${name}`);
           const response = await fetch(
-            new URL(`/api/source?path=src/${name}`, server.url),
+            new URL(`/@ui/api/source?path=src/${name}`, server.url),
           );
           expect(response.status).toBe(200);
           expect((await response.json()).content).toBe('plain text\n');
         }
         for (const path of ['src/binary.bin', '../outside.ts']) {
           const response = await fetch(
-            new URL(`/api/source?path=${encodeURIComponent(path)}`, server.url),
+            new URL(
+              `/@ui/api/source?path=${encodeURIComponent(path)}`,
+              server.url,
+            ),
           );
           expect(response.status).toBe(404);
         }
@@ -2503,7 +2532,7 @@ describe('lat ui', () => {
   // @lat: [[lat.md/knowledge/view/specs#View Tests#Resolves Markdown and source wiki links]]
   it('resolves Markdown and source wiki links', async () => {
     const response = await fetch(
-      new URL('/api/document?path=lat.md', view.url),
+      new URL('/@ui/api/document?path=lat.md', view.url),
     );
     const document = (await response.json()) as ViewDocument;
 
@@ -2520,7 +2549,7 @@ describe('lat ui', () => {
       '<a href="/guide#details" class="wiki-link-segmented"><span class="wiki-link-context">guide#</span><span class="wiki-link-leaf">Details</span><span class="wiki-link-ref-count" aria-label="5 references">5</span></a>',
     );
     expect(viewDocumentHtml(document)).toContain(
-      'href="/code/src/app.ts?from=lat.md%2Flat%23View+Project',
+      'href="/@ui/code/src/app.ts?from=lat.md%2Flat%23View+Project',
     );
     expect(viewDocumentHtml(document)).toContain('line=18#run');
     expect(viewDocumentHtml(document)).toContain(
@@ -2562,7 +2591,7 @@ describe('lat ui', () => {
       '[[lib/service.dart#Greeter#greet]]',
       'lat.md',
       async () => ({
-        href: '/code/lib/service.dart?symbol=Greeter%23greet',
+        href: '/@ui/code/lib/service.dart?symbol=Greeter%23greet',
         referenceCount: 0,
       }),
     );
@@ -2575,7 +2604,7 @@ describe('lat ui', () => {
       '[[src/Greeter.swift#Greeter#greet]]',
       'lat.md',
       async () => ({
-        href: '/code/src/Greeter.swift?symbol=Greeter%23greet',
+        href: '/@ui/code/src/Greeter.swift?symbol=Greeter%23greet',
         referenceCount: 0,
       }),
     );
@@ -2588,7 +2617,7 @@ describe('lat ui', () => {
       '[[src/Greeter.java#Greeter#greet]]',
       'lat.md',
       async () => ({
-        href: '/code/src/Greeter.java?symbol=Greeter%23greet',
+        href: '/@ui/code/src/Greeter.java?symbol=Greeter%23greet',
         referenceCount: 0,
       }),
     );
@@ -2612,7 +2641,7 @@ describe('lat ui', () => {
   // @lat: [[lat.md/knowledge/view/specs#View Tests#Serves source definitions securely]]
   it('serves source definitions with symbol ranges', async () => {
     const response = await fetch(
-      new URL('/api/source?path=src/app.ts&symbol=run', view.url),
+      new URL('/@ui/api/source?path=src/app.ts&symbol=run', view.url),
     );
     expect(response.status).toBe(200);
     const source = (await response.json()) as ViewSourceDocument;
@@ -2639,7 +2668,7 @@ describe('lat ui', () => {
     });
 
     const outside = await fetch(
-      new URL('/api/source?path=../../view.test.ts', view.url),
+      new URL('/@ui/api/source?path=../../view.test.ts', view.url),
     );
     expect(outside.status).toBe(404);
     await expect(outside.json()).resolves.toEqual({
@@ -2649,7 +2678,7 @@ describe('lat ui', () => {
 
   // @lat: [[lat.md/knowledge/view/specs#View Tests#Shows source reference context]]
   it('shows the originating paragraph and other section references', async () => {
-    const url = new URL('/api/source', view.url);
+    const url = new URL('/@ui/api/source', view.url);
     url.searchParams.set('path', 'src/app.ts');
     url.searchParams.set('symbol', 'run');
     url.searchParams.set('from', 'lat.md/lat#View Project');
@@ -2691,7 +2720,7 @@ describe('lat ui', () => {
   // @lat: [[lat.md/knowledge/view/specs#View Tests#Shows section back-references]]
   it('shows section menus with references, empty state, and section actions', async () => {
     const response = await fetch(
-      new URL('/api/document?path=guide.md', view.url),
+      new URL('/@ui/api/document?path=guide.md', view.url),
     );
     const document = (await response.json()) as ViewDocument;
     const details = document.backReferences.find(
@@ -2723,7 +2752,7 @@ describe('lat ui', () => {
       path: 'src/app.ts',
       line: 5,
       snippet: expect.stringContaining('@lat: [[guide#Details]]'),
-      url: '/code/src/app.ts?at=5',
+      url: '/@ui/code/src/app.ts?at=5',
     });
 
     const rendered = renderToStaticMarkup(
@@ -2754,7 +2783,7 @@ describe('lat ui', () => {
     expect(rendered).toContain('Show <code>lat section</code> Output');
     expect(rendered).toContain('section-back-reference-breadcrumb');
     expect(rendered).toContain('section-back-reference-breadcrumb-label');
-    expect(rendered).toContain('href="/code/src/app.ts?at=5"');
+    expect(rendered).toContain('href="/@ui/code/src/app.ts?at=5"');
     expect(rendered).toContain('wiki-link-active');
 
     const styles = readFileSync(
@@ -2793,7 +2822,7 @@ describe('lat ui', () => {
     );
 
     const emptyResponse = await fetch(
-      new URL('/api/document?path=lat.md', view.url),
+      new URL('/@ui/api/document?path=lat.md', view.url),
     );
     const emptyDocument = (await emptyResponse.json()) as ViewDocument;
     const unreferenced = emptyDocument.backReferences.find(
@@ -2847,7 +2876,7 @@ describe('lat ui', () => {
 
     const sectionOutputUrl = sectionOutputRequestUrl(unreferenced!.sectionId);
     expect(sectionOutputUrl).toBe(
-      '/api/section?query=lat.md%2Flat%23View%20Project%23Unreferenced',
+      '/@ui/api/section?query=lat.md%2Flat%23View%20Project%23Unreferenced',
     );
     const sectionOutputResponse = await fetch(
       new URL(sectionOutputUrl, view.url),
@@ -2889,7 +2918,7 @@ describe('lat ui', () => {
     expect(referencedSectionHtml).toContain(`<code>${codeReference}</code>`);
 
     const sourceResponse = await fetch(
-      new URL('/api/source?path=src/app.ts&at=5', view.url),
+      new URL('/@ui/api/source?path=src/app.ts&at=5', view.url),
     );
     const source = (await sourceResponse.json()) as ViewSourceDocument;
     expect(source.focus).toMatchObject({
@@ -3052,7 +3081,9 @@ describe('lat ui', () => {
         externalTarget: 'rust:guide.rst',
       },
     ]);
-    expect(externalUrl('node:api/assert')).toBe('/external/node/api/assert');
+    expect(externalUrl('node:api/assert')).toBe(
+      '/@ui/external/node/api/assert',
+    );
   });
 
   // @lat: [[lat.md/knowledge/view/specs#View Tests#Stabilizes fragment navigation immediately]]
@@ -3097,8 +3128,8 @@ describe('lat ui', () => {
 
     expect(viewRouteIdentity('/guide#features')).toBe('/guide');
     expect(viewRouteIdentity('/guide#installation')).toBe('/guide');
-    expect(viewRouteIdentity('/code/parser.ts#parse')).toBe(
-      '/code/parser.ts#parse',
+    expect(viewRouteIdentity('/@ui/code/parser.ts#parse')).toBe(
+      '/@ui/code/parser.ts#parse',
     );
     expect(
       isSameRenderedDocument(
@@ -3114,8 +3145,8 @@ describe('lat ui', () => {
     ).toBe(false);
     expect(
       isSameRenderedDocument(
-        new URL('http://lat.local/external/upstream/guide#intro'),
-        new URL('http://lat.local/external/upstream/guide#navigation'),
+        new URL('http://lat.local/@ui/external/upstream/guide#intro'),
+        new URL('http://lat.local/@ui/external/upstream/guide#navigation'),
       ),
     ).toBe(true);
   });
@@ -3137,7 +3168,7 @@ describe('lat ui', () => {
   // @lat: [[lat.md/knowledge/view/specs#View Tests#Rejects files outside the Markdown vault]]
   it('rejects files outside the Markdown vault', async () => {
     const outside = await fetch(
-      new URL('/api/document?path=../package.json', view.url),
+      new URL('/@ui/api/document?path=../package.json', view.url),
     );
     expect(outside.status).toBe(404);
     await expect(outside.json()).resolves.toEqual({
@@ -3170,7 +3201,7 @@ describe('lat ui', () => {
         'Note: use `lat ui build static` or `lat ui build server` to build a deployable UI',
     );
     const index = (await (
-      await fetch(new URL('/api/index', started!.url))
+      await fetch(new URL('/@ui/api/index', started!.url))
     ).json()) as ViewIndex;
     expect(index.logoText).toBe('Project Atlas');
 
@@ -3206,7 +3237,7 @@ describe('lat ui', () => {
       expect(new URL(started!.url).hostname).toBe('0.0.0.0');
       expect(openBrowser).toHaveBeenCalledWith(started!.url);
       expect(result.output).toContain(started!.url);
-      const localUrl = new URL('/api/index', started!.url);
+      const localUrl = new URL('/@ui/api/index', started!.url);
       localUrl.hostname = '127.0.0.1';
       expect((await fetch(localUrl)).status).toBe(200);
       expect(
@@ -3452,7 +3483,7 @@ describe('lat ui git state', () => {
     const readBuild = (output: string) => {
       const payload = join(output, 'project');
       const manifest = JSON.parse(
-        readFileSync(join(payload, 'data', 'manifest.json'), 'utf8'),
+        readFileSync(join(payload, '@ui', 'data', 'manifest.json'), 'utf8'),
       ) as ViewStaticManifest;
       const document = (path: string) =>
         JSON.parse(
@@ -3769,7 +3800,7 @@ describe('lat ui live project index', () => {
 
     try {
       const sourceResponse = await fetch(
-        new URL('/api/document-source?path=lat.md', live.url),
+        new URL('/@ui/api/document-source?path=lat.md', live.url),
       );
       expect(sourceResponse.status).toBe(200);
       await expect(sourceResponse.json()).resolves.toEqual({
@@ -3784,7 +3815,7 @@ describe('lat ui live project index', () => {
       writeFileSync(documentPath, concurrent);
       const edited = base.replace('Original user text.', 'Edited user text.');
       const editResponse = await fetch(
-        new URL('/api/document?path=lat.md', live.url),
+        new URL('/@ui/api/document?path=lat.md', live.url),
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -3806,7 +3837,7 @@ describe('lat ui live project index', () => {
         edit.content.replace('Edited user text.', 'Second disk edit.'),
       );
       const conflictResponse = await fetch(
-        new URL('/api/document?path=lat.md', live.url),
+        new URL('/@ui/api/document?path=lat.md', live.url),
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -3827,7 +3858,7 @@ describe('lat ui live project index', () => {
       expect(readFileSync(documentPath, 'utf8')).toContain('Second disk edit.');
 
       const outside = await fetch(
-        new URL('/api/document-source?path=../README.md', live.url),
+        new URL('/@ui/api/document-source?path=../README.md', live.url),
       );
       expect(outside.status).toBe(404);
     } finally {
@@ -3866,7 +3897,7 @@ describe('lat ui live project index', () => {
       },
       { clientDir: root, watch: false },
     );
-    const events = await fetch(new URL('/api/events', live.url));
+    const events = await fetch(new URL('/@ui/api/events', live.url));
     const reader = events.body!.getReader();
     const decoder = new TextDecoder();
 
@@ -3883,7 +3914,7 @@ describe('lat ui live project index', () => {
       });
 
       const initial = (await (
-        await fetch(new URL('/api/document?path=target.md', live.url))
+        await fetch(new URL('/@ui/api/document?path=target.md', live.url))
       ).json()) as ViewDocument;
       expect(initial.backReferences[0].references).toHaveLength(2);
       expect(initial.backReferences[0].references[0].kind).toBe('markdown');
@@ -3905,7 +3936,7 @@ describe('lat ui live project index', () => {
         'target.md',
       ]);
       const ambiguous = (await (
-        await fetch(new URL('/api/document?path=target.md', live.url))
+        await fetch(new URL('/@ui/api/document?path=target.md', live.url))
       ).json()) as ViewDocument;
       expect(ambiguous.backReferences[0].references).toHaveLength(1);
 
@@ -3917,14 +3948,14 @@ describe('lat ui live project index', () => {
       );
       await live.store.refresh(['lat.md/lat.md']);
       const restored = (await (
-        await fetch(new URL('/api/document?path=target.md', live.url))
+        await fetch(new URL('/@ui/api/document?path=target.md', live.url))
       ).json()) as ViewDocument;
       expect(restored.backReferences[0].references).toHaveLength(3);
 
       writeFileSync(join(sourceDir, 'app.ts'), 'export const value = 2;\n');
       await live.store.refresh(['src/app.ts']);
       const withoutCode = (await (
-        await fetch(new URL('/api/document?path=target.md', live.url))
+        await fetch(new URL('/@ui/api/document?path=target.md', live.url))
       ).json()) as ViewDocument;
       expect(withoutCode.backReferences[0].references).toHaveLength(2);
 
@@ -3942,7 +3973,7 @@ describe('lat ui live project index', () => {
       );
       await live.store.refresh(['src/app.ts']);
       const bracketed = (await (
-        await fetch(new URL('/api/document?path=target.md', live.url))
+        await fetch(new URL('/@ui/api/document?path=target.md', live.url))
       ).json()) as ViewDocument;
       expect(
         bracketed.backReferences

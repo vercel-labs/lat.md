@@ -109,4 +109,4 @@ Defer Obsidian-style color groups, user-tunable forces, animation history, saved
 
 Tests protect canonical graph meaning, persisted mode state, route-to-node selection, deterministic finite positions, semantic-result projection, and the production bundle.
 
-The mixed fixture asserts exact node kinds, section-to-document edge projection, weighted wiki and code-mention edges, backlink totals, static layout, semantic filtering, `/api/graph`, and the graph client shell.
+The mixed fixture asserts exact node kinds, section-to-document edge projection, weighted wiki and code-mention edges, backlink totals, static layout, semantic filtering, `/@ui/api/graph`, and the graph client shell.

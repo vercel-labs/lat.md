@@ -40,7 +40,7 @@ export type ServerViewApp = {
 };
 
 function searchRoute(basePath: string): string {
-  return `${basePath === '/' ? '' : basePath.slice(0, -1)}/api/search`;
+  return `${basePath === '/' ? '' : basePath.slice(0, -1)}/@ui/api/search`;
 }
 
 function sendJson(

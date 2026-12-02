@@ -648,7 +648,7 @@ export async function renderMarkdown(
       const { href, referenceCount } = resolution;
       const content = wikiLinkContent(node);
       const language =
-        href.startsWith('/code/') || href.startsWith('/external/')
+        href.startsWith('/@ui/code/') || href.startsWith('/@ui/external/')
           ? codeLanguage(node.value)
           : null;
       const classes = content.segmented ? ['wiki-link-segmented'] : [];

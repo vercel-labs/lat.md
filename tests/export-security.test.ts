@@ -89,11 +89,11 @@ it.each([false, true])(
       'PRIVATE_CACHE_MARKER',
     );
     for (const href of [
-      '/code/.env',
-      '/code/ignored.ts',
-      '/resources/config.local.yaml',
-      '/resources/CONFIG.LOCAL.YAML',
-      '/resources/.cache/secret.json',
+      '/@ui/code/.env',
+      '/@ui/code/ignored.ts',
+      '/@ui/resources/config.local.yaml',
+      '/@ui/resources/CONFIG.LOCAL.YAML',
+      '/@ui/resources/.cache/secret.json',
     ]) {
       await writeFile(
         join(latDir, 'lat.md'),
@@ -133,7 +133,7 @@ it.each([false, true])(
     );
     await writeFile(
       join(latDir, 'lat.md'),
-      '# Project\n\n[Source](../public.ts) [Image](image.svg) [Foreign](https://example.invalid/code/.env) [Escape](/code/public.ts%2F..%2F..%2Fescaped)\n',
+      '# Project\n\n[Source](../public.ts) [Image](image.svg) [Foreign](https://example.invalid/@ui/code/.env) [Escape](/@ui/code/public.ts%2F..%2F..%2Fescaped)\n',
     );
     if (git)
       execFileSync('git', ['-C', root, 'add', '--', 'public.ts', 'lat.md']);
@@ -188,8 +188,8 @@ it('filters ignored code backlinks before rendering their snippets', async () =>
 it('keeps external Markdown and AsciiDoc from authorizing local reads', async () => {
   const external = await createExternalGitFixture({
     'docs/attack.md':
-      '# Remote\n\n[Local](/code/private.ts) [[private.ts#secret]]\n',
-    'docs/attack.adoc': '= Remote\n\nlink:/code/private.ts[Local]\n',
+      '# Remote\n\n[Local](/@ui/code/private.ts) [[private.ts#secret]]\n',
+    'docs/attack.adoc': '= Remote\n\nlink:/@ui/code/private.ts[Local]\n',
   });
   try {
     const project = createExternalProject(external, {
@@ -213,7 +213,7 @@ it('keeps external Markdown and AsciiDoc from authorizing local reads', async ()
         expect(document.kind).toBe('markdown');
         if (document.kind === 'markdown')
           expect(documentTreeToHtml(document.document.tree)).not.toContain(
-            'href="/code/',
+            'href="/@ui/code/',
           );
       }
     } finally {

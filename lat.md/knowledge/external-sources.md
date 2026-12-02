@@ -424,7 +424,7 @@ lat external show <handle>
 
 External links open internal Lat previews with the same context, highlighting, references, and navigation behavior as local source links.
 
-Browser routes use `/external/<handle>/<path>#<fragment>` and the loopback API accepts only targets recognized by current validated configuration.
+Browser routes use `/@ui/external/<handle>/<path>#<fragment>` and the loopback API accepts only targets recognized by current validated configuration.
 
 The sidebar adds an `External sources` label only when configured sources are referenced, followed by one folder per used handle. Each unique referenced file appears by repository path without crawling the external repository; selecting a leaf opens its full-file preview.
 

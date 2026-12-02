@@ -6,8 +6,8 @@ import {
   documentUrl as routeDocumentUrl,
 } from '../../src/view/document-route';
 
-const SOURCE_PREFIX = '/code/';
-const EXTERNAL_PREFIX = '/external/';
+const SOURCE_PREFIX = '/@ui/code/';
+const EXTERNAL_PREFIX = '/@ui/external/';
 
 type DocumentScroller = {
   getElementById: (id: string) => {
@@ -42,7 +42,7 @@ export function externalUrl(target: string): string {
     hash === -1 ? target.slice(colon + 1) : target.slice(colon + 1, hash);
   const fragment = hash === -1 ? '' : target.slice(hash + 1);
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
-  const route = `external/${encodeURIComponent(handle)}/${encodedPath}/`;
+  const route = `@ui/external/${encodeURIComponent(handle)}/${encodedPath}/`;
   const url =
     staticViewRoute(route) ??
     `${EXTERNAL_PREFIX}${encodeURIComponent(handle)}/${encodedPath}`;
@@ -133,7 +133,7 @@ export function searchQuery(search: string): string {
 }
 
 export function searchUrl(query: string): string {
-  const path = staticViewRoute('search/') ?? '/search';
+  const path = staticViewRoute('@ui/search/') ?? '/@ui/search';
   if (!query) return path;
   const search = new URLSearchParams({ q: query });
   return `${path}?${search}`;
@@ -148,7 +148,7 @@ export function graphTarget(search: string): string {
 }
 
 export function graphUrl(nodeId = '', target = ''): string {
-  const path = staticViewRoute('graph/') ?? '/graph';
+  const path = staticViewRoute('@ui/graph/') ?? '/@ui/graph';
   if (!nodeId && !target) return path;
   const search = new URLSearchParams();
   if (nodeId) search.set('node', nodeId);
@@ -350,7 +350,7 @@ export function searchEscapeAction(query: string): 'clear' | 'close' {
 }
 
 export function searchButtonAction(pathname: string): 'close' | 'open' {
-  return viewPathname(pathname) === '/search' ? 'close' : 'open';
+  return viewPathname(pathname) === '/@ui/search' ? 'close' : 'open';
 }
 
 /** Position a newly rendered document without leaving its content in motion. */

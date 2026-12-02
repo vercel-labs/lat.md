@@ -103,12 +103,12 @@ function outputConfig(): unknown {
     routes: [
       { src: '/(.*)', headers: securityHeaders, continue: true },
       {
-        src: '/(?:.*?/)?assets/.*',
+        src: '/(?:.*?/)?@ui/assets/.*',
         headers: immutableHeaders,
         continue: true,
       },
       {
-        src: '/(?:.*?/)?data/[^/]+/[a-f0-9]{20}\\.json',
+        src: '/(?:.*?/)?@ui/data/[^/]+/[a-f0-9]{20}\\.json',
         headers: immutableHeaders,
         continue: true,
       },
@@ -185,6 +185,7 @@ export async function buildVercelOutput(
     const functionPath = join(
       'functions',
       ...basePathSegments(manifest.basePath),
+      '@ui',
       'api',
       'search.func',
     );

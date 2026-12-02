@@ -54,7 +54,7 @@ export function rewriteLocalFileLink(
           normalizeRepositoryPath(path) &&
           (!path.startsWith('lat.md/') || isSourceFileExtension(extname(path)))
         ) {
-          return `/code/${path.split('/').map(encodeURIComponent).join('/')}${url.search}${url.hash}`;
+          return `/@ui/code/${path.split('/').map(encodeURIComponent).join('/')}${url.search}${url.hash}`;
         }
       }
     } catch {

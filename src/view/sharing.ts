@@ -60,10 +60,10 @@ export async function createSharingPolicy(
       }
       if (url.origin !== 'http://lat.local' || /%(?:2f|5c)/i.test(url.pathname))
         continue;
-      if (url.pathname.startsWith('/external/')) {
+      if (url.pathname.startsWith('/@ui/external/')) {
         try {
           const [handle, ...path] = url.pathname
-            .slice('/external/'.length)
+            .slice('/@ui/external/'.length)
             .split('/')
             .map(decodeURIComponent);
           addExternal(`${handle}:${path.join('/')}${url.hash}`);
@@ -76,9 +76,9 @@ export async function createSharingPolicy(
       if (!local) continue;
       let path: string | null = null;
       let document: string | null = null;
-      if (url.pathname.startsWith('/code/')) {
+      if (url.pathname.startsWith('/@ui/code/')) {
         try {
-          path = decodeURIComponent(url.pathname.slice('/code/'.length));
+          path = decodeURIComponent(url.pathname.slice('/@ui/code/'.length));
         } catch {
           continue;
         }

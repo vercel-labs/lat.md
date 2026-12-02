@@ -50,11 +50,11 @@ it('rejects rebinding and cross-origin requests while isolating active resource 
   await writeFile(join(latDir, 'lat.md'), document);
   await writeFile(
     join(latDir, 'attack.html'),
-    '<script src="/resources/attack.js"></script>',
+    '<script src="/@ui/resources/attack.js"></script>',
   );
   await writeFile(
     join(latDir, 'attack.js'),
-    'fetch("/api/document", {method:"PATCH"})',
+    'fetch("/@ui/api/document", {method:"PATCH"})',
   );
   await writeFile(
     join(latDir, 'image.svg'),
@@ -65,37 +65,37 @@ it('rejects rebinding and cross-origin requests while isolating active resource 
     { port: 0, watch: false, git: false },
   );
   const authority = new URL(server.url).host;
-  expect((await get(server.url + 'api/index')).status).toBe(200);
+  expect((await get(server.url + '@ui/api/index')).status).toBe(200);
   expect(
     (
-      await get(server.url + 'api/index', {
+      await get(server.url + '@ui/api/index', {
         Host: `evil.example:${new URL(server.url).port}`,
       })
     ).status,
   ).toBe(403);
   expect(
-    (await get(server.url + 'api/index', { Host: 'localhost:1' })).status,
+    (await get(server.url + '@ui/api/index', { Host: 'localhost:1' })).status,
   ).toBe(403);
   expect(
     (
-      await get(server.url + 'api/index', {
+      await get(server.url + '@ui/api/index', {
         Host: `localhost:${new URL(server.url).port}`,
       })
     ).status,
   ).toBe(200);
   for (const Origin of ['https://evil.example', 'null', 'http://localhost:1'])
     expect(
-      (await get(server.url + 'api/document', { Origin }, 'PATCH')).status,
+      (await get(server.url + '@ui/api/document', { Origin }, 'PATCH')).status,
     ).toBe(403);
   const sameOrigin = await get(
-    server.url + 'api/document',
+    server.url + '@ui/api/document',
     { Origin: `http://${authority}` },
     'PATCH',
   );
   expect(sameOrigin.status).not.toBe(403); // Reaches normal body validation.
   expect(await readFile(join(latDir, 'lat.md'), 'utf8')).toBe(document);
   for (const file of ['attack.html', 'attack.js', 'image.svg']) {
-    const result = await get(server.url + 'resources/' + file);
+    const result = await get(server.url + '@ui/resources/' + file);
     expect(result.status).toBe(200);
     expect(result.headers['content-security-policy']).toContain(
       "sandbox; default-src 'none'",

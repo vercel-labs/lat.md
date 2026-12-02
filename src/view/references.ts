@@ -97,7 +97,7 @@ function breadcrumbs(
 
 function sourceLineUrl(path: string, line: number): string {
   const encoded = path.split('/').map(encodeURIComponent).join('/');
-  return `/code/${encoded}?at=${line}`;
+  return `/@ui/code/${encoded}?at=${line}`;
 }
 
 export function linkedSection(

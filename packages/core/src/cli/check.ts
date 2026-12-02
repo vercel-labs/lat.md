@@ -21,6 +21,7 @@ import {
   readInitVersion,
 } from '../init-version.js';
 import { CheckRunContext } from './check-context.js';
+import { documentRouteConflicts } from '../document-route.js';
 import { parseLocalMarkdownTarget } from '../markdown-validation.js';
 import {
   analyzeMermaidDiagrams,
@@ -616,6 +617,22 @@ export async function checkIndex(
   return errors;
 }
 
+/**
+ * Report vault documents the browser UI cannot route, so `lat ui` and
+ * `lat ui build` never fail on a vault that passed validation.
+ */
+export async function checkDocumentRoutes(
+  latticeDir: string,
+  context?: CheckRunContext,
+): Promise<IndexError[]> {
+  const run = context ?? new CheckRunContext(latticeDir, dirname(latticeDir));
+  const paths = (await run.entries()).filter((p) => p.endsWith('.md'));
+  return documentRouteConflicts(paths).map(({ path, message }) => ({
+    dir: basename(latticeDir) + '/',
+    message: `${message} — rename it so \`lat ui\` can serve the vault`,
+  }));
+}
+
 // --- Section structure validation ---
 
 export async function checkSections(
@@ -760,9 +777,11 @@ export async function checkAllCommand(
       profileTime(profile, 'check @lat code references', () =>
         checkCodeRefs(ctx.latDir, ctx.projectRoot, run),
       ),
-      profileTime(profile, 'check directory indexes', () =>
-        checkIndex(ctx.latDir, run),
-      ),
+      profileTime(profile, 'check directory indexes', async () => [
+        ...(await checkIndex(ctx.latDir, run)),
+        // Explicit directories are validated as plain Markdown, not UI vaults.
+        ...(ctx.headless ? [] : await checkDocumentRoutes(ctx.latDir, run)),
+      ]),
       profileTime(profile, 'check section structure', () =>
         checkSections(ctx.latDir, ctx.projectRoot, run),
       ),
@@ -930,7 +949,10 @@ export async function checkCodeRefsCommand(
 }
 
 export async function checkIndexCommand(ctx: CmdContext): Promise<CmdResult> {
-  const errors = await checkIndex(ctx.latDir);
+  const errors = [
+    ...(await checkIndex(ctx.latDir)),
+    ...(ctx.headless ? [] : await checkDocumentRoutes(ctx.latDir)),
+  ];
   const s = ctx.styler;
   const lines: string[] = [];
 

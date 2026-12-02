@@ -78,7 +78,7 @@ export function staticViewAssetUrl(
   assetUrl: string,
   basePath: string | null = staticViewBasePath(),
 ): string {
-  if (!basePath || !assetUrl.startsWith('/assets/')) {
+  if (!basePath || !assetUrl.startsWith('/@ui/assets/')) {
     return assetUrl;
   }
   return `${basePath}${assetUrl.slice(1)}`;

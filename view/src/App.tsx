@@ -307,10 +307,10 @@ export function App() {
     try {
       return (
         readGraphMode(window.localStorage, graphModeKey) ||
-        viewPathname(window.location.pathname) === '/graph'
+        viewPathname(window.location.pathname) === '/@ui/graph'
       );
     } catch {
-      return viewPathname(window.location.pathname) === '/graph';
+      return viewPathname(window.location.pathname) === '/@ui/graph';
     }
   });
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
@@ -333,8 +333,8 @@ export function App() {
   const route = useMemo<ViewRoute | null>(() => {
     const url = new URL(routeLocation, window.location.origin);
     const pathname = viewPathname(url.pathname);
-    if (pathname === '/search') return { kind: 'search' };
-    if (pathname === '/graph') {
+    if (pathname === '/@ui/search') return { kind: 'search' };
+    if (pathname === '/@ui/graph') {
       return {
         kind: 'graph',
         nodeId: graphNode(url.search),
@@ -523,7 +523,7 @@ export function App() {
       setFragmentScroll(null);
       setHistoryScroll(historyScrollPosition(event.state));
       if (
-        viewPathname(window.location.pathname) !== '/graph' &&
+        viewPathname(window.location.pathname) !== '/@ui/graph' &&
         !preservesDocument
       ) {
         pageRequestId.current++;
@@ -561,7 +561,7 @@ export function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchViewJson<ViewIndex>('/api/index', controller.signal)
+    fetchViewJson<ViewIndex>('/@ui/api/index', controller.signal)
       .then((nextIndex) => {
         setIndex(nextIndex);
         setIndexError('');
@@ -592,12 +592,12 @@ export function App() {
     const request: Promise<ViewPage> =
       route.kind === 'markdown'
         ? fetchViewJson<ViewDocument>(
-            `/api/document?path=${encodeURIComponent(route.path)}`,
+            `/@ui/api/document?path=${encodeURIComponent(route.path)}`,
             controller.signal,
           ).then((document) => ({ kind: 'markdown', document }))
         : route.kind === 'external'
           ? fetchViewJson<ViewExternalDocument>(
-              `/api/external?target=${encodeURIComponent(route.target)}`,
+              `/@ui/api/external?target=${encodeURIComponent(route.target)}`,
               controller.signal,
             ).then((external) =>
               external.kind === 'markdown'
@@ -611,7 +611,7 @@ export function App() {
                   } satisfies ViewPage),
             )
           : fetchViewJson<ViewSourceDocument>(
-              `/api/source?path=${encodeURIComponent(route.path)}&symbol=${encodeURIComponent(route.symbol)}&from=${encodeURIComponent(route.from)}&line=${route.line}&at=${route.at}`,
+              `/@ui/api/source?path=${encodeURIComponent(route.path)}&symbol=${encodeURIComponent(route.symbol)}&from=${encodeURIComponent(route.from)}&line=${route.line}&at=${route.at}`,
               controller.signal,
             ).then((source) => ({ kind: 'source', source }));
     request
@@ -762,8 +762,8 @@ export function App() {
     positionedLocation.current = null;
     setHistoryScroll(null);
     const state =
-      viewPathname(url.pathname) === '/search' &&
-      viewPathname(window.location.pathname) !== '/search'
+      viewPathname(url.pathname) === '/@ui/search' &&
+      viewPathname(window.location.pathname) !== '/@ui/search'
         ? searchHistoryState(returnTo)
         : null;
     window.history.pushState(state, '', url);

@@ -95,7 +95,7 @@ describe('document TOC navigation', () => {
     fetchViewJson
       .mockReset()
       .mockImplementation(async (url: string) =>
-        url === '/api/index' ? index : doc,
+        url === '/@ui/api/index' ? index : doc,
       );
     scrollIntoView.mockClear();
     scrollTo.mockClear();

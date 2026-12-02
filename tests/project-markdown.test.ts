@@ -84,13 +84,17 @@ async function fixture() {
 it('keeps project and vault identities separate in live and static documents', async () => {
   const { root, latDir, clientDir, ctx } = await fixture();
   expect(rewriteLocalFileLink('../README.md#installation', 'lat.md')).toBe(
-    '/@/README.md#installation',
+    '/@ui/preview/README.md#installation',
   );
   expect(
     rewriteLocalFileLink('../../guide/my%20guide.md#details', 'nested/page.md'),
-  ).toBe('/@/guide/my%20guide.md#details');
-  expect(documentPath('/@/guide/my%20guide.md')).toBe('@/guide/my guide.md');
-  expect(documentUrl('@/guide/my guide.md')).toBe('/@/guide/my%20guide.md');
+  ).toBe('/@ui/preview/guide/my%20guide.md#details');
+  expect(documentPath('/@ui/preview/guide/my%20guide.md')).toBe(
+    '@/guide/my guide.md',
+  );
+  expect(documentUrl('@/guide/my guide.md')).toBe(
+    '/@ui/preview/guide/my%20guide.md',
+  );
   const store = await createViewStore(latDir, root, {
     watch: false,
     git: false,
@@ -99,13 +103,13 @@ it('keeps project and vault identities separate in live and static documents', a
     const preview = await store.getDocument('@/README.md');
     expect(documentTreeToHtml(preview.tree)).toContain('Project content');
     expect(documentTreeToHtml(preview.tree)).toContain(
-      '/@/guide/my%20guide.md#details',
+      '/@ui/preview/guide/my%20guide.md#details',
     );
     expect(documentTreeToHtml(preview.tree)).toContain(
-      '/resources/%40/guide/logo.svg',
+      '/@ui/resources/%40/guide/logo.svg',
     );
     expect(documentTreeToHtml(preview.tree)).toContain(
-      'src="/resources/%40/guide/html-logo.svg"',
+      'src="/@ui/resources/%40/guide/html-logo.svg"',
     );
     expect(documentTreeToHtml(preview.tree)).toContain('href="/lat"');
     expect(
@@ -126,14 +130,16 @@ it('keeps project and vault identities separate in live and static documents', a
     git: false,
   });
   try {
-    expect((await fetch(new URL('/@/README.md', server.url))).status).toBe(200);
+    expect(
+      (await fetch(new URL('/@ui/preview/README.md', server.url))).status,
+    ).toBe(200);
     const response = await fetch(
-      new URL('/api/document?path=%40%2FREADME.md', server.url),
+      new URL('/@ui/api/document?path=%40%2FREADME.md', server.url),
     );
     expect(response.status).toBe(200);
     expect(JSON.stringify(await response.json())).toContain('Project content');
     expect(
-      (await fetch(new URL('/resources/%40/guide/logo.svg', server.url)))
+      (await fetch(new URL('/@ui/resources/%40/guide/logo.svg', server.url)))
         .status,
     ).toBe(200);
   } finally {
@@ -144,7 +150,7 @@ it('keeps project and vault identities separate in live and static documents', a
     await buildStaticView(ctx, output, { clientDir, basePath });
     const payload = basePath === '/' ? output : join(output, 'docs');
     const manifest = JSON.parse(
-      await readFile(join(payload, 'data/manifest.json'), 'utf8'),
+      await readFile(join(payload, '@ui/data/manifest.json'), 'utf8'),
     );
     expect(Object.keys(manifest.documents).sort()).toEqual([
       '@/README.md',
@@ -156,16 +162,19 @@ it('keeps project and vault identities separate in live and static documents', a
       await readFile(join(payload, manifest.documents['@/README.md']), 'utf8'),
     );
     expect(documentTreeToHtml(preview.tree)).toContain(
-      basePath + '@/guide/my%20guide.md#details',
+      basePath + '@ui/preview/guide/my%20guide.md#details',
     );
     expect(
-      await readFile(join(payload, '@/README.md/index.html'), 'utf8'),
+      await readFile(join(payload, '@ui/preview/README.md/index.html'), 'utf8'),
     ).toContain('Project content');
     expect(
-      await readFile(join(payload, 'resources/@/guide/logo.svg'), 'utf8'),
+      await readFile(join(payload, '@ui/resources/@/guide/logo.svg'), 'utf8'),
     ).toContain('<svg');
     expect(
-      await readFile(join(payload, 'resources/@/guide/html-logo.svg'), 'utf8'),
+      await readFile(
+        join(payload, '@ui/resources/@/guide/html-logo.svg'),
+        'utf8',
+      ),
     ).toContain('<svg');
     const app = express();
     app.use(express.static(output));
@@ -173,7 +182,7 @@ it('keeps project and vault identities separate in live and static documents', a
     await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve));
     try {
       const origin = 'http://127.0.0.1:' + (host.address() as AddressInfo).port;
-      const response = await fetch(origin + basePath + '@/README.md');
+      const response = await fetch(origin + basePath + '@ui/preview/README.md');
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toContain('text/html');
       expect(await response.text()).toContain('Project content');

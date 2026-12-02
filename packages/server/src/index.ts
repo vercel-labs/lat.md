@@ -49,9 +49,11 @@ function setSecurityHeaders(res: Response): void {
 }
 
 function isImmutablePublicFile(path: string): boolean {
-  const parts = path.split(/[/\\]/);
-  if (parts.includes('assets')) return true;
-  return /[/\\]data[/\\][^/\\]+[/\\][a-f0-9]{20}\.json$/.test(path);
+  // Only the UI namespace is immutable; authored `assets/` or `data/`
+  // directories hold ordinary documents.
+  return /[/\\]@ui[/\\](?:assets[/\\]|data[/\\][^/\\]+[/\\][a-f0-9]{20}\.json$)/.test(
+    path,
+  );
 }
 
 /** Create the common Express stack used by live and exported Lat UI servers. */

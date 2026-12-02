@@ -1,6 +1,6 @@
 {
   "name": "@lat.md/core",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Lat knowledge graph validation and navigation without UI or search",
   "type": "module",
   "license": "MIT",
@@ -79,6 +79,10 @@
     "./document-formats": {
       "types": "./dist/document-formats.d.ts",
       "import": "./dist/document-formats.js"
+    },
+    "./document-route": {
+      "types": "./dist/document-route.d.ts",
+      "import": "./dist/document-route.js"
     },
     "./document-tree": {
       "types": "./dist/document-tree.d.ts",

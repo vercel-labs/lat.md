@@ -15,7 +15,7 @@ export function subscribeVisibleViewEvents(
     if (suspended || document.visibilityState === 'hidden') {
       disconnect();
     } else if (!events) {
-      events = new EventSource('/api/events');
+      events = new EventSource('/@ui/api/events');
       events.addEventListener('ready', onReady);
       events.addEventListener('change', onChange);
     }
