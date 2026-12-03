@@ -57,7 +57,7 @@ function fixture(pending = false) {
   git('config', 'user.name', 'Test');
   git('config', 'commit.gpgsign', 'false');
   git('add', '.');
-  git('commit', '-m', 'base');
+  git('commit', '--no-gpg-sign', '-m', 'base');
   const base = git('rev-parse', 'HEAD');
   return { root, write, git, base };
 }

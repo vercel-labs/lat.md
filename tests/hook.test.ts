@@ -442,7 +442,7 @@ describe('analyzeDiff', () => {
       runGit(worktree, ['config', 'user.email', 'lat@example.com']);
       runGit(worktree, ['config', 'user.name', 'Lat Tests']);
       runGit(worktree, ['add', '.']);
-      runGit(worktree, ['commit', '--quiet', '-m', 'initial']);
+      runGit(worktree, ['commit', '--no-gpg-sign', '--quiet', '-m', 'initial']);
 
       writeFileSync(join(proj, 'src', 'tracked.ts'), 'changed\n'.repeat(110));
       writeFileSync(join(proj, 'lat.md', 'tracked.md'), 'doc\n'.repeat(10));
