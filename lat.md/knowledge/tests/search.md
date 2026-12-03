@@ -46,7 +46,7 @@ explicit override, keeping CLI, MCP, hooks, and UI ranking policy aligned.
 
 ### Applies the shared default result limit
 
-CLI, MCP, and prompt-hook semantic search use [[src/search/search.ts#DEFAULT_SEARCH_LIMIT]] unless a caller explicitly overrides it; the UI retains its named presentation-specific limit.
+CLI, MCP, and prompt-hook semantic search use [[src/search/search.ts#DEFAULT_SEARCH_LIMIT]] unless a caller or the prompt hook's `max-results` setting overrides it; the UI retains its named presentation-specific limit.
 
 ### Finds performance section for latency query
 

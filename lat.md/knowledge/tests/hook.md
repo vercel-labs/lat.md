@@ -7,7 +7,7 @@ lat:
 
 Git and agent integration tests verify staged validation, manual-commit exclusions, conservative installation, and migration from completion hooks.
 
-Tests use real temporary Git repositories and invoke the source CLI, including actual commits with Git-provided indexes and linked worktrees. Implementations live in [[tests/git-hook.test.ts]] and [[tests/hook.test.ts]].
+Tests use real temporary Git repositories and invoke the source CLI, including actual commits with Git-provided indexes and linked worktrees. Implementations live in [[tests/git-hook.test.ts]], [[tests/hook.test.ts]], and [[tests/hook-context.test.ts]].
 
 The Git-hook suite yields to the event loop between tests so synchronous subprocess calls do not starve Vitest's reporting messages on slower runners.
 
@@ -38,6 +38,34 @@ A change needing more embeddings than the prompt budget, or a held writer lock, 
 ## Prompt hook builds the index through the CLI
 
 A real prompt hook in a fresh vault returns no search results, its detached `lat search` publishes the index and clears the claim, and the next prompt injects matching sections.
+
+## Prompt context prefers specific sections
+
+When a parent section and one of its descendants both match a prompt, the descendant is rendered first so the specific section claims the context budget before the broad one.
+
+## Prompt context summarizes subsections
+
+A matched parent contributes its own body and one-line subsection overviews, never its children's full text or the code references that belong to them.
+
+## Prompt context caps link lists
+
+Backlinks are listed by id without snippets up to [[src/cli/prompt-context-settings.ts#PROMPT_CONTEXT_MAX_LIST_ITEMS]], followed by an "and N more" line pointing to `lat refs`.
+
+## Prompt context stays within its byte budget
+
+A broad parent with thirty long children, test references, and a dozen backlinks, matched alongside several children, stays within [[src/cli/prompt-context-settings.ts#PROMPT_CONTEXT_MAX_BYTES]]: long bodies are truncated with a `lat section` pointer and lower-ranked matches are named in an omission note.
+
+## Prompt context settings merge project and local values
+
+Without settings the defaults apply; `lat.prompt-context` in `lat.md/lat.md` overrides them, and `prompt-context` in `config.local.yaml` overrides the project key by key.
+
+## Prompt context honors configured limits
+
+Configured byte, section, and list limits shape the injected context; `max-bytes: 0`, or a budget too small for the header and omission note, injects nothing.
+
+## Invalid prompt context settings fall back to defaults
+
+A negative value or unknown key in either file is reported with its file and contributes nothing, so the defaults still apply and the prompt is never blocked.
 
 ## Codex hook setup preserves non-lat hooks
 
