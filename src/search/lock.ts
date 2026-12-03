@@ -4,6 +4,14 @@ import { setTimeout } from 'node:timers/promises';
 
 export type LockMode = 'shared' | 'exclusive';
 
+/** A search lock stayed held past the caller's deadline. */
+export class SearchBusyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SearchBusyError';
+  }
+}
+
 /** Lock files stay in place so every process locks the same inode. */
 async function acquireFileLock(
   path: string,
@@ -16,7 +24,7 @@ async function acquireFileLock(
   try {
     while (!tryLock(handle.fd, { shared: mode === 'shared' })) {
       const remaining = deadline - performance.now();
-      if (remaining <= 0) throw new Error(message);
+      if (remaining <= 0) throw new SearchBusyError(message);
       await setTimeout(Math.min(10, remaining));
     }
     return () => handle.close();

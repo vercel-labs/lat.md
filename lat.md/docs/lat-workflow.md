@@ -13,7 +13,7 @@ The integration combines instructions, tools, and lifecycle hooks according to w
 - **Project instructions:** `AGENTS.md` or agent-specific rules tell the agent to search for relevant knowledge before changing code, update it when meaningful behavior changes, and run `lat check` before finishing.
 - **Authoring skill:** The installed `lat-md` skill teaches the agent how to write sections, connect them to code, and maintain test specifications.
 - **Tool access:** CLI commands, Model Context Protocol (MCP) tools, or native agent tools let the agent search, read, and validate the graph.
-- **Lifecycle hooks:** Supported integrations reinforce the workflow at task boundaries. Prompt hooks can supply relevant knowledge from an existing search index; end-of-task hooks run validation and flag changes that may need documentation updates.
+- **Lifecycle hooks:** Supported integrations reinforce the workflow at task boundaries. Prompt hooks supply relevant knowledge from the search index, which they keep current: small vault edits are indexed before the next prompt's search, and a missing index is built in the background; end-of-task hooks run validation and flag changes that may need documentation updates.
 
 The exact hooks vary. Claude Code and Codex receive prompt-time context and completion checks; Cursor uses rules for initial guidance and a stop hook for completion checks. Pi and OpenCode integrate through an extension or plugin. Copilot uses instructions and MCP tools.
 
