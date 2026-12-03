@@ -1,6 +1,7 @@
 import { copyFile, mkdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { acquireSearchLock, withSearchAccess } from './lock.js';
+import { clearBackgroundIndexClaim } from './background.js';
 import {
   SearchDb,
   hasIndex,
@@ -34,19 +35,23 @@ async function removeStaging(path: string): Promise<void> {
     await withFileRetry(() => rm(path + suffix, { force: true }));
 }
 
-/** Build a private staging database; access locks protect copies and publication of search.db. */
+/**
+ * Build a private staging database; access locks protect copies and publication of search.db.
+ * `lockTimeoutMs` bounds the wait for another writer, failing with `SearchBusyError`.
+ */
 export async function writeIndex<T>(
   latDir: string,
   cacheDir: string | undefined,
   rebuild: boolean,
   work: (db: SearchDb, storedModel: string | null) => Promise<T>,
+  options: { lockTimeoutMs?: number } = {},
 ): Promise<T> {
   const dir = cacheDir ?? join(latDir, '.cache');
   await mkdir(dir, { recursive: true });
   const path = join(dir, '_search.db');
   const activePath = join(dir, INDEX_FILE);
   let db: SearchDb | undefined;
-  const release = await acquireSearchLock(dir);
+  const release = await acquireSearchLock(dir, options.lockTimeoutMs);
   try {
     // A crashed writer may have left a partial database and journal behind.
     await removeStaging(path);
@@ -101,6 +106,8 @@ export async function writeIndex<T>(
         }
         await withFileRetry(() => rename(path, activePath));
       });
+    // The published index is current, so a pending background claim is done.
+    clearBackgroundIndexClaim(dir);
     return result;
   } finally {
     try {

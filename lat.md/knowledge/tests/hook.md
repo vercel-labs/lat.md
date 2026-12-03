@@ -23,6 +23,22 @@ Outside a Git worktree, an opted-in project's stop commands still report check e
 
 Claude and Codex prompt hooks retain search guidance without expanding wiki links, requesting manual expansion, or asking users to repair unresolved prompt references.
 
+## Prompt search refreshes an existing index
+
+After a vault edit, the next prompt incrementally indexes the new section and injects it, without starting a background build. An unchanged project then reports a current index.
+
+## Prompt search builds a missing index in the background
+
+Without an index, a prompt injects no results, builds nothing inline, and claims one background build. Repeat prompts within the cooldown, or while a writer holds the lock, launch nothing; a finished index write releases the claim.
+
+## Prompt search defers large or contended updates
+
+A change needing more embeddings than the prompt budget, or a held writer lock, leaves the published index byte-identical and serves its stale results; the over-budget case starts a background update.
+
+## Prompt hook builds the index through the CLI
+
+A real prompt hook in a fresh vault returns no search results, its detached `lat search` publishes the index and clears the claim, and the next prompt injects matching sections.
+
 ## Codex hook setup preserves non-lat hooks
 
 Syncing Codex hooks installs the selected workflow while preserving unrelated handlers and metadata. Stable setup includes Stop validation; opted-in projects retain only prompt context.

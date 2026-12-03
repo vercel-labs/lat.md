@@ -24,8 +24,10 @@ import {
 import {
   indexSections,
   projectFingerprint,
+  IndexBudgetExceededError,
   type IndexStats,
 } from '../search/index.js';
+import { SearchBusyError } from '../search/lock.js';
 import { searchSections, prepareSearchQuery } from '../search/search.js';
 import type { SectionMatch } from '@lat.md/core/lattice-model';
 import type { Section } from '@lat.md/core/lattice-model';
@@ -47,6 +49,14 @@ export type SearchResult = {
   matches: SectionMatch[];
 };
 
+/** Bounds for callers that must not wait on a writer or embed a large change. */
+export type IndexLimits = {
+  /** Fail with `IndexBudgetExceededError` instead of embedding more passages. */
+  maxEmbeddings?: number;
+  /** Fail with `SearchBusyError` instead of waiting longer for another writer. */
+  lockTimeoutMs?: number;
+};
+
 export type IndexProgress = {
   /** Called before indexing starts. `isEmpty` is true on first run. */
   beforeIndex?: (isEmpty: boolean) => void;
@@ -65,6 +75,7 @@ async function withDb<T>(
     project: MarkdownProjectAnalysis,
   ) => Promise<T>,
   prepare?: (embedder: Embedder) => Promise<void>,
+  limits: IndexLimits = {},
 ): Promise<T> {
   for (
     let attempt = 0;
@@ -110,29 +121,42 @@ async function withDb<T>(
       await closeDb(db);
     }
   }
-  return writeIndex(latDir, cacheDir, false, async (db, stored) => {
-    const embedder = await embedderForIndex(stored, latDir);
-    await ensureSectionsSchema(db, embedder.dimensions);
-    const isEmpty =
-      (await db.execute('SELECT COUNT(*) AS n FROM sections')).rows[0].n === 0;
-    progress?.beforeIndex?.(isEmpty);
-    const stats = await indexSections(latDir, db, embedder, undefined, project);
-    await setStoredModel(db, modelKey(embedder));
-    progress?.afterIndex?.(stats, isEmpty);
-    await prepare?.(embedder);
-    return fn(db, embedder, project);
-  });
+  return writeIndex(
+    latDir,
+    cacheDir,
+    false,
+    async (db, stored) => {
+      const embedder = await embedderForIndex(stored, latDir);
+      await ensureSectionsSchema(db, embedder.dimensions);
+      const isEmpty =
+        (await db.execute('SELECT COUNT(*) AS n FROM sections')).rows[0].n ===
+        0;
+      progress?.beforeIndex?.(isEmpty);
+      const stats = await indexSections(
+        latDir,
+        db,
+        embedder,
+        undefined,
+        project,
+        { maxEmbeddings: limits.maxEmbeddings },
+      );
+      await setStoredModel(db, modelKey(embedder));
+      progress?.afterIndex?.(stats, isEmpty);
+      await prepare?.(embedder);
+      return fn(db, embedder, project);
+    },
+    { lockTimeoutMs: limits.lockTimeoutMs },
+  );
 }
 
 /**
  * Run a semantic search across lat.md sections.
  * Handles indexing (with optional progress callback). Returns matched sections.
  *
- * `opts.buildIndex: false` is read-only mode (the UserPromptSubmit hook): search
- * an existing index but never build or update it — so a user's first prompt in a
- * fresh repo isn't blocked by a full local embed pass. Building the index is
- * `lat search` / `lat reindex`. With nothing indexed yet, returns no matches
- * without even loading the embedder to embed the query.
+ * `opts.buildIndex: false` is read-only mode for callers that index separately
+ * (the UI search service): search an existing index but never build or update
+ * it. With nothing indexed yet, returns no matches without even loading the
+ * embedder to embed the query. Prompt hooks use {@link runPromptSearch}.
  */
 export async function runSearch(
   latDir: string,
@@ -196,6 +220,90 @@ export async function runSearch(
       );
     },
   );
+}
+
+/**
+ * How a prompt search left the index: `current` and `updated` searched a fresh
+ * index; `deferred` (change over budget) and `busy` (another writer) searched
+ * the previous index; `missing` searched nothing because no index exists yet.
+ */
+export type PromptIndexState =
+  | 'current'
+  | 'updated'
+  | 'deferred'
+  | 'busy'
+  | 'missing';
+
+/** Passages a prompt search may embed inline before deferring to a background update. */
+export const PROMPT_INDEX_MAX_EMBEDDINGS = 32;
+
+/**
+ * Search for a prompt hook without ever blocking on a full build. An existing
+ * index is first brought up to date incrementally, within `limits`; a change
+ * over budget or a concurrent writer falls back to the published index. With no
+ * index at all, returns no matches without loading an embedder. The caller
+ * decides whether to start a background build from the returned state.
+ */
+export async function runPromptSearch(
+  latDir: string,
+  query: string,
+  limit: number,
+  opts: {
+    project: MarkdownProjectAnalysis;
+    cacheDir?: string;
+    limits?: IndexLimits;
+  },
+): Promise<SearchResult & { index: PromptIndexState }> {
+  if (!hasIndex(opts.cacheDir ?? join(latDir, '.cache')))
+    return { query, matches: [], index: 'missing' };
+  let index: PromptIndexState = 'current';
+  const progress: IndexProgress = {
+    afterIndex(stats) {
+      if (stats.added + stats.updated + stats.removed > 0) index = 'updated';
+    },
+  };
+  let vector: number[];
+  try {
+    const result = await withDb(
+      latDir,
+      progress,
+      opts.project,
+      opts.cacheDir,
+      async (db, embedder, analyzed) => ({
+        query,
+        matches: resolveSearchMatches(
+          await searchSections(db, query, embedder, limit, undefined, vector),
+          analyzed.sectionById,
+        ),
+      }),
+      async (embedder) => {
+        vector = await prepareSearchQuery(query, embedder, limit);
+      },
+      {
+        maxEmbeddings: PROMPT_INDEX_MAX_EMBEDDINGS,
+        lockTimeoutMs: 0,
+        ...opts.limits,
+      },
+    );
+    return { ...result, index };
+  } catch (error) {
+    if (error instanceof IndexBudgetExceededError) index = 'deferred';
+    else if (error instanceof SearchBusyError) index = 'busy';
+    else throw error;
+  }
+  try {
+    const stale = await searchIndexedSections(
+      latDir,
+      query,
+      limit,
+      opts.project.sectionById,
+      { cacheDir: opts.cacheDir },
+    );
+    return { ...stale, index };
+  } catch {
+    // An outdated generation (e.g. old lexical tables) awaits the full update.
+    return { query, matches: [], index };
+  }
 }
 
 /**

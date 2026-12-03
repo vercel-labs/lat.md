@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { join, delimiter } from 'node:path';
@@ -9,12 +9,24 @@ import {
   writeFileSync,
   readFileSync,
   chmodSync,
+  appendFileSync,
+  existsSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { rmDirBestEffort } from './util.js';
 import { syncLatHooks } from '../src/cli/init.js';
 import { writeExperiments } from '../src/cli/experiments.js';
-import { analyzeDiff } from '../src/cli/hook.js';
+import { analyzeDiff, searchContextForPrompt } from '../src/cli/hook.js';
+import { runIndex, runPromptSearch } from '../src/cli/search.js';
+import {
+  BACKGROUND_INDEX_COOLDOWN_MS,
+  BACKGROUND_INDEX_MARKER,
+  startBackgroundIndex,
+} from '../src/search/background.js';
+import { acquireSearchLock } from '../src/search/lock.js';
+import { hasIndex } from '../src/search/db.js';
+import { analyzeMarkdownProject } from '@lat.md/core/project-analysis';
+import { plainStyler, type CmdContext } from '@lat.md/core/context';
 
 const casesDir = join(import.meta.dirname, 'cases');
 const cliPath = join(import.meta.dirname, '..', 'src', 'cli', 'index.ts');
@@ -70,6 +82,7 @@ function runHook(
     stopHookActive?: boolean;
     fakeBinDir?: string;
     prompt?: string;
+    env?: Record<string, string>;
   } = {},
 ): { stdout: string; stderr: string; exitCode: number } {
   const stdinJson = JSON.stringify({
@@ -79,6 +92,9 @@ function runHook(
 
   const env: Record<string, string> = {
     ...(process.env as Record<string, string>),
+    // Prompt hooks would otherwise build indexes in deleted fixture copies.
+    _LAT_DISABLE_BACKGROUND_INDEX: '1',
+    ...opts.env,
   };
   if (opts.fakeBinDir) {
     // Prepend using the OS path delimiter (';' on Windows). Windows env vars are
@@ -551,3 +567,202 @@ it.each([false, true])(
     }
   },
 );
+
+describe('prompt hook search index', () => {
+  const envKeys = [
+    'LAT_LLM_KEY',
+    'LAT_LLM_KEY_FILE',
+    'LAT_LLM_KEY_HELPER',
+    'XDG_CONFIG_HOME',
+    '_LAT_DISABLE_BACKGROUND_INDEX',
+  ] as const;
+  let saved: Record<string, string | undefined>;
+  const dirs: string[] = [];
+
+  // Local embeddings only, with an isolated per-repo backend preference store.
+  function isolatedEnv(): Record<string, string> {
+    const config = mkdtempSync(join(tmpdir(), 'lat-prompt-cfg-'));
+    dirs.push(config);
+    return {
+      LAT_LLM_KEY: '',
+      LAT_LLM_KEY_FILE: '',
+      LAT_LLM_KEY_HELPER: '',
+      XDG_CONFIG_HOME: config,
+    };
+  }
+
+  beforeEach(() => {
+    saved = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]));
+    Object.assign(process.env, isolatedEnv());
+    delete process.env._LAT_DISABLE_BACKGROUND_INDEX;
+  });
+
+  afterEach(() => {
+    for (const k of envKeys) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+    for (const dir of dirs.splice(0)) rmDirBestEffort(dir);
+  });
+
+  function vault(): { root: string; latDir: string; ctx: CmdContext } {
+    const root = mkdtempSync(join(tmpdir(), 'lat-prompt-index-'));
+    dirs.push(root);
+    const latDir = join(root, 'lat.md');
+    mkdirSync(latDir);
+    writeFileSync(
+      join(latDir, 'guide.md'),
+      '# Guide\n\nOverview of the project guide.\n\n## Deployment\n\nShipping releases to production servers.\n',
+    );
+    return {
+      root,
+      latDir,
+      ctx: { latDir, projectRoot: root, styler: plainStyler, mode: 'cli' },
+    };
+  }
+
+  const zebra =
+    '\n## Zebra migration\n\nQuokka zebra migration procedures for the aviary.\n';
+
+  // @lat: [[tests/hook#Prompt search refreshes an existing index]]
+  it('refreshes an existing index before searching', async () => {
+    const { latDir, ctx } = vault();
+    await runIndex(latDir);
+    appendFileSync(join(latDir, 'guide.md'), zebra);
+
+    const start = vi.fn(async () => true);
+    const context = await searchContextForPrompt(
+      ctx,
+      'quokka zebra migration',
+      { startBackgroundIndex: start },
+    );
+    expect(context).toContain('Zebra migration');
+    expect(start).not.toHaveBeenCalled();
+
+    const project = await analyzeMarkdownProject(latDir, ctx.projectRoot);
+    const again = await runPromptSearch(latDir, 'quokka zebra', 5, {
+      project,
+    });
+    expect(again.index).toBe('current');
+  });
+
+  // @lat: [[tests/hook#Prompt search builds a missing index in the background]]
+  it('starts one background build when no index exists', async () => {
+    const { root, latDir, ctx } = vault();
+    const cacheDir = join(latDir, '.cache');
+    const launch = vi.fn();
+    const start = (dir: string) => startBackgroundIndex(dir, { launch });
+
+    expect(
+      await searchContextForPrompt(ctx, 'deployment', {
+        startBackgroundIndex: start,
+      }),
+    ).toBeNull();
+    expect(hasIndex(cacheDir)).toBe(false);
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(launch).toHaveBeenCalledWith(root);
+
+    // A recent claim, even one whose build failed, suppresses repeat launches.
+    await searchContextForPrompt(ctx, 'deployment', {
+      startBackgroundIndex: start,
+    });
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(
+      await startBackgroundIndex(latDir, {
+        launch,
+        now: Date.now() + BACKGROUND_INDEX_COOLDOWN_MS + 1000,
+      }),
+    ).toBe(true);
+    expect(launch).toHaveBeenCalledTimes(2);
+
+    // A finished index write releases the claim.
+    await runIndex(latDir);
+    expect(existsSync(join(cacheDir, BACKGROUND_INDEX_MARKER))).toBe(false);
+
+    // An active writer is already building, so no claim is taken.
+    const release = await acquireSearchLock(cacheDir);
+    try {
+      expect(await startBackgroundIndex(latDir, { launch })).toBe(false);
+    } finally {
+      await release();
+    }
+    expect(launch).toHaveBeenCalledTimes(2);
+  });
+
+  // @lat: [[tests/hook#Prompt search defers large or contended updates]]
+  it('serves the previous index for large or contended updates', async () => {
+    const { latDir, ctx } = vault();
+    const cacheDir = join(latDir, '.cache');
+    await runIndex(latDir);
+    const before = readFileSync(join(cacheDir, 'search.db'));
+    appendFileSync(join(latDir, 'guide.md'), zebra);
+    writeFileSync(
+      join(latDir, 'bulk.md'),
+      '# Bulk\n\nGenerated bulk topics.\n' +
+        Array.from(
+          { length: 40 },
+          (_, i) => `\n## Topic ${i}\n\nDistinct bulk topic number ${i}.\n`,
+        ).join(''),
+    );
+
+    const start = vi.fn(async () => true);
+    const context = await searchContextForPrompt(ctx, 'deployment servers', {
+      startBackgroundIndex: start,
+    });
+    expect(context).toContain('Deployment');
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(readFileSync(join(cacheDir, 'search.db')).equals(before)).toBe(true);
+
+    const project = await analyzeMarkdownProject(latDir, ctx.projectRoot);
+    const deferred = await runPromptSearch(latDir, 'quokka zebra', 5, {
+      project,
+    });
+    expect(deferred.index).toBe('deferred');
+    expect(
+      deferred.matches.some((m) => m.section.heading === 'Zebra migration'),
+    ).toBe(false);
+
+    const release = await acquireSearchLock(cacheDir);
+    try {
+      const busy = await runPromptSearch(latDir, 'quokka zebra', 5, {
+        project,
+        limits: { maxEmbeddings: 1000 },
+      });
+      expect(busy.index).toBe('busy');
+    } finally {
+      await release();
+    }
+  });
+
+  // @lat: [[tests/hook#Prompt hook builds the index through the CLI]]
+  it('builds the index detached from a fresh worktree prompt', async () => {
+    const { root, latDir } = vault();
+    const cacheDir = join(latDir, '.cache');
+    const env = { ...isolatedEnv(), _LAT_DISABLE_BACKGROUND_INDEX: '' };
+    const first = runHook('claude', 'UserPromptSubmit', root, {
+      prompt: 'shipping releases to production servers',
+      env,
+    });
+    expect(first.exitCode).toBe(0);
+    expect(
+      JSON.parse(first.stdout).hookSpecificOutput.additionalContext,
+    ).not.toContain('Search results for the user prompt');
+
+    // The detached build removes its claim once the index is published.
+    await vi.waitFor(
+      () => {
+        expect(hasIndex(cacheDir)).toBe(true);
+        expect(existsSync(join(cacheDir, BACKGROUND_INDEX_MARKER))).toBe(false);
+      },
+      { timeout: 90_000, interval: 250 },
+    );
+
+    const second = runHook('claude', 'UserPromptSubmit', root, {
+      prompt: 'shipping releases to production servers',
+      env,
+    });
+    expect(
+      JSON.parse(second.stdout).hookSpecificOutput.additionalContext,
+    ).toContain('Deployment');
+  }, 120_000);
+});

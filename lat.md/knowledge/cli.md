@@ -388,7 +388,17 @@ Reads the hook input from stdin (Claude JSON with `user_prompt` or Codex JSON wi
 
 1. A directive to ALWAYS run `lat search` on the user's intent before starting work — even for seemingly straightforward tasks — because search may reveal critical design details, protocols, or constraints. Includes a hard gate: do not read files, write code, or run commands until search is done.
 2. A reminder that `lat.md/` must stay in sync with meaningful codebase state: update relevant current-state sections for implemented behavior, architecture, or test changes. Plans may be drafted in `lat.md/` alongside implementation, with the intent that by commit time they describe what was implemented. Otherwise, keep proposals, hypothetical designs, and future work outside `lat.md/` unless the user explicitly requests them there. Do not use `lat.md/` as a journal/changelog or grow it for insignificant details.
-3. Runs [[src/cli/search.ts#runSearch]] on the user prompt in **read-only mode** (`buildIndex: false`) — it searches an existing index but never builds or updates one, so a user's first prompt in a fresh repo isn't blocked by a full local embed pass (building the index is `lat search` / [[cli#reindex]], and until then this returns no matches). Then [[packages/core/src/cli/section.ts#getSection]] + [[packages/core/src/cli/section.ts#formatSectionOutput]] on each result — the agent gets full section content with outgoing/incoming refs before it starts work. Gracefully degrades when nothing is indexed yet or the backend can't serve the index.
+3. Runs [[src/cli/search.ts#runPromptSearch]] on the user prompt, which keeps the index current without blocking the prompt on a full embed pass (see [[cli#hook#UserPromptSubmit#Prompt search index]]). Then [[packages/core/src/cli/section.ts#getSection]] + [[packages/core/src/cli/section.ts#formatSectionOutput]] on each result — the agent gets full section content with outgoing/incoming refs before it starts work. Gracefully degrades when nothing is indexed yet or the backend can't serve the index.
+
+#### Prompt search index
+
+Prompt hooks refresh an existing index inline when the change is small and build a missing or heavily changed index in a detached process, so vault edits are visible on the next prompt.
+
+[[src/cli/search.ts#runPromptSearch]] uses the same incremental path as `lat search`: an unchanged project reuses the published index, and an edit re-embeds only passages whose input hashes are new. It bounds that work with [[src/cli/search.ts#IndexLimits]]. More than [[src/cli/search.ts#PROMPT_INDEX_MAX_EMBEDDINGS]] new passages make [[src/search/index.ts#indexSections]] stop with [[src/search/index.ts#IndexBudgetExceededError]] before any write. The hook never waits for another writer: a held writer lock fails at once with [[src/search/lock.ts#SearchBusyError]]. In both cases it searches the previously published index, which stays intact because writers work on a staging copy.
+
+Without `search.db` (a fresh clone or linked worktree, each of which has its own `lat.md/.cache`), the hook injects no search results and never loads an embedder. [[src/search/background.ts#startBackgroundIndex]] then launches the current CLI as a detached `lat search` with no query, which builds the index with the usual backend selection. An over-budget change starts the same background update.
+
+Concurrent prompts start at most one build. The launcher first probes the writer lock without waiting and skips when a writer is active. It then claims [[src/search/background.ts#BACKGROUND_INDEX_MARKER]] in the cache directory by exclusive creation. [[src/search/cache.ts#writeIndex]] removes the claim after any successful index write. A failed build (rejected key, unsupported key, reindex required) leaves its claim, so retries wait out [[src/search/background.ts#BACKGROUND_INDEX_COOLDOWN_MS]] instead of spawning on every prompt. All failures stay silent: the prompt still receives its reminders and the agent can run `lat search` itself. Setting `_LAT_DISABLE_BACKGROUND_INDEX=1` stops the hook from launching builds.
 
 ### git-pre-commit
 
@@ -469,7 +479,7 @@ Hybrid lexical and semantic search returns ranked sections with matching source 
 
 Usage: `lat search [query] [--limit <n>] [--min-similarity <score>] [--preview passage|intro|both] [--debug]`.
 
-With no query, search builds or updates the index. With a query it checks document freshness before retrieval. Unchanged projects reuse their published index without embedding or copying a generation. Read-only prompt hooks never build or migrate.
+With no query, search builds or updates the index. With a query it checks document freshness before retrieval. Unchanged projects reuse their published index without embedding or copying a generation. Prompt hooks apply small updates inline and leave larger or initial builds to a background `lat search` ([[cli#hook#UserPromptSubmit#Prompt search index]]).
 
 The semantic minimum defaults to 0.20 ([[src/search/search.ts#DEFAULT_MIN_SIMILARITY]]). Lexical evidence qualifies independently. The limit defaults to five ([[src/search/search.ts#DEFAULT_SEARCH_LIMIT]]); the UI requests ten. Empty queries return no matches and oversized embedding queries fail explicitly.
 

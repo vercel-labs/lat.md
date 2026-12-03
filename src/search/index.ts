@@ -42,6 +42,19 @@ function fileChunkHash(
   );
 }
 
+/** Indexing would embed more passages than the caller's budget allows. */
+export class IndexBudgetExceededError extends Error {
+  constructor(
+    readonly pending: number,
+    readonly budget: number,
+  ) {
+    super(
+      `Search index update needs ${pending} embeddings (budget ${budget}).`,
+    );
+    this.name = 'IndexBudgetExceededError';
+  }
+}
+
 export type IndexStats = {
   added: number;
   updated: number;
@@ -64,6 +77,7 @@ export async function indexSections(
   embedder: Embedder,
   onProgress?: (done: number, total: number) => void,
   analyzedProject?: MarkdownProjectAnalysis,
+  options: { maxEmbeddings?: number } = {},
 ): Promise<IndexStats> {
   const project =
     analyzedProject ??
@@ -191,6 +205,12 @@ export async function indexSections(
       .filter((p) => !storedHashes.has(p.inputHash))
       .map((p) => [p.inputHash, p.input]),
   );
+  // Reject before any write so a bounded caller can keep serving the old index.
+  if (
+    options.maxEmbeddings !== undefined &&
+    missing.size > options.maxEmbeddings
+  )
+    throw new IndexBudgetExceededError(missing.size, options.maxEmbeddings);
   const entries = [...missing];
   const vectors = entries.length
     ? await embedder.embed(

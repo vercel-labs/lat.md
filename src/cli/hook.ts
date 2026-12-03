@@ -3,7 +3,8 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { findLatticeDir } from '@lat.md/core/project-discovery';
 import { plainStyler, type CmdContext } from '@lat.md/core/context';
-import { runSearch } from './search.js';
+import { runPromptSearch } from './search.js';
+import { startBackgroundIndex } from '../search/background.js';
 import { DEFAULT_SEARCH_LIMIT } from '../search/search.js';
 import { getSection, formatSectionOutput } from '@lat.md/core/cli/section';
 import {
@@ -63,29 +64,42 @@ function makeHookCtx(latDir: string): CmdContext {
   };
 }
 
-async function searchContextForPrompt(
+/** Tests and sandboxes can keep prompt hooks from spawning background builds. */
+function backgroundIndexDisabled(): boolean {
+  return process.env._LAT_DISABLE_BACKGROUND_INDEX === '1';
+}
+
+export async function searchContextForPrompt(
   ctx: CmdContext,
   userPrompt: string,
+  options: { startBackgroundIndex?: typeof startBackgroundIndex } = {},
 ): Promise<string | null> {
   let result;
   try {
-    // Read-only: search an existing index but never build/update it here. A fresh
-    // repo's first prompt must not trigger a full local embed pass — that's what
-    // `lat search` / `lat reindex` are for. Returns no matches until then.
-    result = await runSearch(
+    // Refresh an existing index incrementally within a small embedding budget,
+    // never waiting on another writer. A missing index or an oversized change
+    // is built by a detached `lat search` so the prompt is never blocked by a
+    // full embed pass; later prompts search the finished index.
+    result = await runPromptSearch(
       ctx.latDir,
       userPrompt,
       DEFAULT_SEARCH_LIMIT,
-      undefined,
-      {
-        buildIndex: false,
-        project: await commandProjectAnalysis(ctx),
-      },
+      { project: await commandProjectAnalysis(ctx) },
     );
   } catch {
     // No usable backend (e.g. reindex required, key rejected) — skip semantic
     // enrichment silently rather than blocking the user's prompt.
     return null;
+  }
+  if (
+    (result.index === 'missing' || result.index === 'deferred') &&
+    !backgroundIndexDisabled()
+  ) {
+    try {
+      await (options.startBackgroundIndex ?? startBackgroundIndex)(ctx.latDir);
+    } catch {
+      // An unwritable cache only loses the refresh; the prompt continues.
+    }
   }
   if (result.matches.length === 0) return null;
 
