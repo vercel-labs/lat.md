@@ -80,7 +80,8 @@ async function findSourceRefs(
 
   // Try to get real line info from the source parser
   try {
-    const { resolveSourceSymbol } = await import('../source-parser.js');
+    const { findSourceSymbol, resolveSourceSymbol } =
+      await import('../source-parser.js');
     if (hashIdx !== -1) {
       const symbolPart = query.slice(hashIdx + 1);
       const { found, symbols } = await resolveSourceSymbol(
@@ -90,12 +91,7 @@ async function findSourceRefs(
         commandProjectSession(ctx).sourceSymbolOptions(),
       );
       if (found) {
-        const parts = symbolPart.split('#');
-        const sym = symbols.find((s) =>
-          parts.length === 1
-            ? s.name === parts[0] && !s.parent
-            : s.name === parts[1] && s.parent === parts[0],
-        );
+        const sym = findSourceSymbol(filePart, symbols, symbolPart);
         if (sym) {
           target.startLine = sym.startLine;
           target.endLine = sym.endLine;

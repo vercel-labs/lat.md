@@ -172,9 +172,11 @@ Dart symbols: functions, getters, setters, classes, constructors, fields, mixins
 
 Java symbols: classes, interfaces, enums, records, annotation types, constructors, methods, fields, constants, enum values, record components, and annotation elements. Nested types resolve standalone and as `[[file.java#Outer#Inner]]`; their members use the standalone type, such as `[[file.java#Inner#method]]`, because source paths support two symbol levels. Ordinary and compact constructors use the enclosing type name. Annotations are included in source ranges, and overloads resolve by name like other languages.
 
-Rust symbols: functions, structs, enums, traits, impl methods, consts, statics, type aliases. Methods are resolved via `impl` blocks — `[[file.rs#Type#method]]` matches any `impl Type { fn method() }` or `impl Trait for Type { fn method() }`.
+Rust symbols: functions, structs, enums, traits, impl methods, consts, statics, type aliases. Methods are resolved via `impl` blocks — `[[file.rs#Type#method]]` matches any `impl Type { fn method() }` or `impl Trait for Type { fn method() }`. The impl type contributes only its bare name: generic arguments, lifetimes, module paths, references, pointers, and `dyn` are ignored, so `impl<'a> crate::m::Type<'a>` and `impl Trait for &Type` also match `#Type#method`. Types without a name, such as slices and tuples, keep their source spelling.
 
-Go symbols: functions, types (structs, interfaces, type aliases), methods (with receiver), consts, vars. Methods are resolved via receiver type — `[[file.go#Type#Method]]` matches `func (t *Type) Method()`.
+Go symbols: functions, types (structs, interfaces, type aliases), methods (with receiver), consts, vars. Methods are resolved via receiver type — `[[file.go#Type#Method]]` matches `func (t *Type) Method()`, and generic receivers ignore their type arguments, so it also matches `func (s *Type[T]) Method()`.
+
+Earlier releases kept Rust impl types and Go generic receivers verbatim, so links such as `#Type<'_>#method` or `#Type[T]#Method` remain valid: [[packages/core/src/source-parser.ts#findSourceSymbol]] retries a parent that misses with its generic arguments and path removed. Tests: [[tests/generic-member-parents]].
 
 PHP symbols: classes, interfaces, traits, enums, enum cases, methods, constants, properties, constructor-promoted properties, top-level functions, and top-level constants. Namespaces are omitted from symbol paths; `.blade.php` templates are tolerated as best-effort PHP input.
 

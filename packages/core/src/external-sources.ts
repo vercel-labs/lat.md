@@ -44,7 +44,7 @@ import {
 import {
   SourceParserRuntime,
   analyzeSourceSymbols,
-  type SourceSymbol,
+  findSourceSymbol,
 } from './source-parser.js';
 import { SOURCE_FILE_EXTENSIONS } from './source-formats.js';
 import type { ParserImportObserver } from './parser-import.js';
@@ -1201,20 +1201,6 @@ async function assertCurrentGeneration(
   }
 }
 
-function sourceSymbol(
-  symbols: SourceSymbol[],
-  fragment: string,
-): SourceSymbol | undefined {
-  const parts = fragment.split('#');
-  if (parts.length === 1)
-    return symbols.find((item) => item.name === parts[0] && !item.parent);
-  if (parts.length === 2)
-    return symbols.find(
-      (item) => item.parent === parts[0] && item.name === parts[1],
-    );
-  return undefined;
-}
-
 async function selectFragment(
   target: ExternalTarget,
   fullContent: string,
@@ -1289,7 +1275,11 @@ async function selectFragment(
       runtime: sourceParserRuntime,
     },
   );
-  const symbol = sourceSymbol(symbols, target.fragment);
+  const symbol = findSourceSymbol(
+    target.resolvedPath,
+    symbols,
+    target.fragment,
+  );
   if (!symbol)
     throw new Error(
       `symbol "${target.fragment}" not found in "${target.resolvedPath}"`,
