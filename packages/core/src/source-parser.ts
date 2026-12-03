@@ -1016,6 +1016,35 @@ function extractPhpSymbols(tree: Tree): SourceSymbol[] {
   return symbols;
 }
 
+/**
+ * Name the type an `impl` block attaches methods to, without generic
+ * arguments, lifetimes, paths, references, pointers, or `dyn`, so
+ * `impl<'a> crate::m::Session<'a>` and `impl Trait for &Session` both yield
+ * `Session`. Types without a name (slices, tuples, function pointers) keep
+ * their source spelling.
+ */
+function rustImplTypeName(node: SyntaxNode): string | null {
+  switch (node.type) {
+    case 'type_identifier':
+    case 'primitive_type':
+      return node.text;
+    case 'scoped_type_identifier':
+      return node.childForFieldName('name')?.text ?? node.text;
+    case 'generic_type':
+    case 'reference_type':
+    case 'pointer_type': {
+      const inner = node.childForFieldName('type');
+      return inner ? rustImplTypeName(inner) : node.text;
+    }
+    case 'dynamic_type': {
+      const inner = node.childForFieldName('trait');
+      return inner ? rustImplTypeName(inner) : node.text;
+    }
+    default:
+      return node.text || null;
+  }
+}
+
 function extractRustSymbols(tree: Tree): SourceSymbol[] {
   const symbols: SourceSymbol[] = [];
   const root = tree.rootNode;
@@ -1071,7 +1100,8 @@ function extractRustSymbols(tree: Tree): SourceSymbol[] {
       }
     } else if (node.type === 'impl_item') {
       // impl Type { ... } or impl Trait for Type { ... }
-      const typeName = node.childForFieldName('type')?.text;
+      const typeNode = node.childForFieldName('type');
+      const typeName = typeNode ? rustImplTypeName(typeNode) : null;
       if (!typeName) continue;
       const body = node.childForFieldName('body');
       if (!body) continue;
@@ -1132,18 +1162,26 @@ function extractRustSymbols(tree: Tree): SourceSymbol[] {
 
 /**
  * Extract the receiver type name from a Go method declaration's receiver node.
- * Handles both value receivers (Greeter) and pointer receivers (*Greeter).
+ * Pointers, parentheses, and type arguments are dropped, so value (`Greeter`),
+ * pointer (`*Greeter`), and generic (`*Stack[T]`) receivers yield the bare name.
  */
 function goReceiverType(receiverNode: SyntaxNode): string | null {
   const param = receiverNode.namedChild(0);
   if (!param) return null;
-  const typeNode = param.childForFieldName('type');
-  if (!typeNode) return null;
-  // pointer_type -> child is the actual type name
-  if (typeNode.type === 'pointer_type') {
-    return typeNode.namedChild(0)?.text ?? null;
+  let typeNode = param.childForFieldName('type');
+  while (typeNode) {
+    if (typeNode.type === 'generic_type') {
+      typeNode = typeNode.childForFieldName('type');
+    } else if (
+      typeNode.type === 'pointer_type' ||
+      typeNode.type === 'parenthesized_type'
+    ) {
+      typeNode = typeNode.namedChild(0);
+    } else {
+      return typeNode.text;
+    }
   }
-  return typeNode.text;
+  return null;
 }
 
 function extractGoSymbols(tree: Tree): SourceSymbol[] {
@@ -1798,23 +1836,58 @@ export async function resolveSourceSymbol(
   }
 
   const { symbols } = cached;
-  const parts = symbolPath.split('#');
+  const found = findSourceSymbol(filePath, symbols, symbolPath) !== undefined;
+  return { found, symbols };
+}
 
-  if (parts.length === 1) {
-    // Simple symbol: getConfigDir
-    const found = symbols.some((s) => s.name === parts[0] && !s.parent);
-    return { found, symbols };
+/**
+ * Reduce a parent spelled with generic arguments or a path, as older parsers
+ * recorded Rust impl types (`Session<'_>`) and Go generic receivers
+ * (`Stack[T]`), to the bare type name the parsers now record.
+ */
+function legacyParentName(filePath: string, parent: string): string {
+  const extension = sourceFileExtension(filePath);
+  if (extension === '.rs') {
+    const bare = parent
+      .trim()
+      .replace(
+        /^(?:&\s*(?:'\w+\s*)?(?:mut\s+)?|\*\s*(?:const|mut)\s+|dyn\s+)+/,
+        '',
+      )
+      .split('<')[0];
+    return bare.split('::').at(-1)!.trim() || parent;
   }
-
-  if (parts.length === 2) {
-    // Nested symbol: MyClass#myMethod
-    const found = symbols.some(
-      (s) => s.name === parts[1] && s.parent === parts[0],
+  if (extension === '.go') {
+    return (
+      parent
+        .replace(/^[\s*(]+/, '')
+        .split(/[\[)]/)[0]
+        .trim() || parent
     );
-    return { found, symbols };
   }
+  return parent;
+}
 
-  return { found: false, symbols };
+/**
+ * Find the symbol a `name` or `Parent#name` link fragment designates. Rust and
+ * Go parents also match their older spellings with type arguments or paths.
+ */
+export function findSourceSymbol(
+  filePath: string,
+  symbols: readonly SourceSymbol[],
+  symbolPath: string,
+): SourceSymbol | undefined {
+  const parts = symbolPath.split('#');
+  if (parts.length === 1) {
+    return symbols.find((s) => s.name === parts[0] && !s.parent);
+  }
+  if (parts.length !== 2) return undefined;
+  const [parent, name] = parts;
+  const exact = symbols.find((s) => s.name === name && s.parent === parent);
+  if (exact) return exact;
+  const legacy = legacyParentName(filePath, parent);
+  if (legacy === parent) return undefined;
+  return symbols.find((s) => s.name === name && s.parent === legacy);
 }
 
 /**

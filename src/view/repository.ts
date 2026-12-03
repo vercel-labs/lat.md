@@ -27,9 +27,9 @@ import {
 } from '@lat.md/core/external-documents';
 import type { ExternalTarget } from '@lat.md/core/external-sources';
 import {
+  findSourceSymbol,
   resolveSourceSymbol,
   SourceParserRuntime,
-  type SourceSymbol,
 } from '@lat.md/core/source-parser';
 import { isSourceFileExtension } from '@lat.md/core/source-formats';
 import { toPosix } from '@lat.md/core/path';
@@ -229,22 +229,6 @@ export function resolveExternalDocumentLinks(
     delete element.properties.href;
   });
   return tree;
-}
-
-function matchingSymbol(
-  symbols: SourceSymbol[],
-  symbolPath: string,
-): SourceSymbol | undefined {
-  const parts = symbolPath.split('#');
-  if (parts.length === 1) {
-    return symbols.find((symbol) => symbol.name === parts[0] && !symbol.parent);
-  }
-  if (parts.length === 2) {
-    return symbols.find(
-      (symbol) => symbol.parent === parts[0] && symbol.name === parts[1],
-    );
-  }
-  return undefined;
 }
 
 export async function createMarkdownWikiLinkResolver(
@@ -624,7 +608,7 @@ async function readViewSource(
     { latDir, runtime: new SourceParserRuntime() },
   );
   const symbol = resolved.found
-    ? matchingSymbol(resolved.symbols, requestedSymbol)
+    ? findSourceSymbol(requestedPath, resolved.symbols, requestedSymbol)
     : undefined;
   if (!symbol) {
     throw new ViewSourceNotFoundError('Source symbol not found');

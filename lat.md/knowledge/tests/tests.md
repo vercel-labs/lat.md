@@ -36,6 +36,7 @@ Shared patterns for writing and organizing tests in this project.
 - [[config]] — User-level configuration and repository embedding preference persistence
 - [[ts-fallback]] — Pure-TypeScript code-ref scanner fallback without ripgrep
 - [[swift-source-parser]] — Swift source declarations, deep links, and code-reference scanning
+- [[generic-member-parents]] — Rust impl and Go receiver members keyed by bare type names
 - [[php-source-parser]] — PHP source parsing and code-reference scanning
 - [[external-tests|external sources]] — Pinned external configuration, retrieval strategies, cache reconciliation, commands, MCP, and browser export
 

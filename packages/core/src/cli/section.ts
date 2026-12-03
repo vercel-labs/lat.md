@@ -9,7 +9,7 @@ import {
   type SectionMatch,
 } from '../lattice-model.js';
 import { MAX_SECTION_SUMMARY_LENGTH } from '../markdown-validation.js';
-import { resolveSourceSymbol } from '../source-parser.js';
+import { findSourceSymbol, resolveSourceSymbol } from '../source-parser.js';
 import { isSourceFileExtension } from '../source-formats.js';
 import type { CmdContext, CmdResult } from '../context.js';
 import {
@@ -142,12 +142,7 @@ export async function getSection(
             commandProjectSession(ctx).sourceSymbolOptions(),
           );
           if (found) {
-            const parts = symbolPart.split('#');
-            const sym = symbols.find((s) =>
-              parts.length === 1
-                ? s.name === parts[0] && !s.parent
-                : s.name === parts[1] && s.parent === parts[0],
-            );
+            const sym = findSourceSymbol(filePart, symbols, symbolPart);
             if (sym) {
               line = sym.startLine;
               endLine = sym.endLine;
