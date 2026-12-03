@@ -195,7 +195,7 @@ it.each(['staged', 'working-tree'])(
     git(root, 'add', 'lat.md/lat.md');
     expect(installGitHook(root, invocation).status).toBe('installed');
     const commit = (...args: string[]) =>
-      spawnSync('git', ['commit', '-qm', 'test', ...args], {
+      spawnSync('git', ['commit', '--no-gpg-sign', '-qm', 'test', ...args], {
         cwd: root,
         encoding: 'utf8',
         env: { ...cleanEnv(), AI_AGENT: 'codex' },
@@ -327,7 +327,7 @@ it.each(['staged', 'working-tree'])(
     git(root, 'add', '.');
     expect(installGitHook(root, invocation).status).toBe('installed');
     const commit = (bypass: string) =>
-      spawnSync('git', ['commit', '-qm', 'initial'], {
+      spawnSync('git', ['commit', '--no-gpg-sign', '-qm', 'initial'], {
         cwd: root,
         encoding: 'utf8',
         env: {
@@ -362,7 +362,7 @@ it.each(['staged', 'working-tree'])(
     const config = `---\nlat:\n  git-pre-commit:\n    validation: ${validation}\n---\n`;
     expect(installGitHook(root, invocation).status).toBe('installed');
     const commit = () =>
-      spawnSync('git', ['commit', '-qm', 'initial'], {
+      spawnSync('git', ['commit', '--no-gpg-sign', '-qm', 'initial'], {
         cwd: root,
         encoding: 'utf8',
         env: { ...cleanEnv(), AI_AGENT: 'codex', LAT_BYPASS_COMMIT_HOOK: '1' },
@@ -394,7 +394,7 @@ it.each(['staged', 'working-tree'])(
 // @lat: [[tests/hook#Review reminders use only staged code churn]]
 it('ignores unstaged work and documentation churn but counts staged deletions', () => {
   const root = repo();
-  git(root, 'commit', '-qm', 'initial');
+  git(root, 'commit', '--no-gpg-sign', '-qm', 'initial');
   const path =
     process.platform === 'win32'
       ? 'src/space é.ts'
@@ -413,7 +413,7 @@ it('ignores unstaged work and documentation churn but counts staged deletions', 
   const staged = hook(root);
   expect(staged.status, staged.stderr).toBe(1);
   expect(staged.stderr).toContain('IMPORTANT: lat precommit hook suggests');
-  git(root, 'commit', '-qm', 'source');
+  git(root, 'commit', '--no-gpg-sign', '-qm', 'source');
   write(root, path, source.replace('= 0', '= 10'));
   git(root, 'add', path);
   // Extra unstaged churn cannot turn a two-line staged edit into a reminder.
@@ -442,7 +442,7 @@ it('limits review suggestions to opted-in projects outside excluded subtrees', (
     '---\nlat:\n  git-pre-commit:\n    exclude-projects:\n      - tests/cases\n---\n# Project\n\nA project.\n',
   );
   git(root, 'add', '.');
-  git(root, 'commit', '-qm', 'initial');
+  git(root, 'commit', '--no-gpg-sign', '-qm', 'initial');
   const source = 'export const value = 1;\n'.repeat(5);
   write(root, 'tests/cases/fixture.ts', source);
   git(root, 'add', '.');
@@ -478,7 +478,7 @@ it.each(['staged', 'working-tree'])(
       `---\nlat:\n  git-pre-commit:\n    validation: ${validation}\n---\n# Project\n\nSee [[src/feature.ts#feature]].\n`,
     );
     git(root, 'add', 'lat.md/lat.md');
-    git(root, 'commit', '-qm', 'initial');
+    git(root, 'commit', '--no-gpg-sign', '-qm', 'initial');
     write(
       root,
       'packages/app/lat.md/lat.md',
@@ -489,7 +489,7 @@ it.each(['staged', 'working-tree'])(
     write(root, 'packages/app/source.ts', 'export function run() {}\n');
     git(root, 'add', '.');
     expect(hook(root).status).toBe(0);
-    git(root, 'commit', '-qm', 'nested');
+    git(root, 'commit', '--no-gpg-sign', '-qm', 'nested');
     git(root, 'rm', 'packages/app/source.ts');
     const result = hook(root);
     expect(result.status).toBe(1);
@@ -755,7 +755,7 @@ it.each([
     expect(listed).toContain('local\tlat-md');
     const result = spawnSync(
       'git',
-      ['commit', '-qm', 'blocked by existing hook'],
+      ['commit', '--no-gpg-sign', '-qm', 'blocked by existing hook'],
       {
         cwd: root,
         encoding: 'utf8',
@@ -774,7 +774,7 @@ it.each(nativeConfiguredHooks ? ['2.53.0', '2.54.0'] : ['2.53.0'])(
   (version) => {
     gitVersion.value = `git version ${version}`;
     const root = repo();
-    git(root, 'commit', '-qm', 'initial');
+    git(root, 'commit', '--no-gpg-sign', '-qm', 'initial');
     installGitHook(root, invocation);
     const worktree = join(temporary(), 'worktree');
     git(root, 'worktree', 'add', '-q', '-b', 'other', worktree);
@@ -785,11 +785,15 @@ it.each(nativeConfiguredHooks ? ['2.53.0', '2.54.0'] : ['2.53.0'])(
     );
     write(worktree, 'src/feature.ts', 'export function gone() {}\n');
     git(worktree, 'add', '.');
-    const result = spawnSync('git', ['commit', '-qm', 'broken'], {
-      cwd: worktree,
-      encoding: 'utf8',
-      env: { ...cleanEnv(), AI_AGENT: 'codex' },
-    });
+    const result = spawnSync(
+      'git',
+      ['commit', '--no-gpg-sign', '-qm', 'broken'],
+      {
+        cwd: worktree,
+        encoding: 'utf8',
+        env: { ...cleanEnv(), AI_AGENT: 'codex' },
+      },
+    );
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('staged validation failed');
     expect(git(root, 'status', '--porcelain')).toBe('');
@@ -865,11 +869,15 @@ it.skipIf(process.platform === 'win32')(
       command: '/missing/lat-node',
       args: ['/missing/lat.js'],
     });
-    const result = spawnSync('git', ['commit', '-qm', 'manual'], {
-      cwd: root,
-      env: cleanEnv(),
-      encoding: 'utf8',
-    });
+    const result = spawnSync(
+      'git',
+      ['commit', '--no-gpg-sign', '-qm', 'manual'],
+      {
+        cwd: root,
+        env: cleanEnv(),
+        encoding: 'utf8',
+      },
+    );
     expect(result.status, result.stderr).toBe(0);
     expect(result.stderr).toContain('lat init');
   },

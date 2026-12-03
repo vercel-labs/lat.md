@@ -118,7 +118,7 @@ export async function createExternalGitFixture(
   for (const [path, content] of Object.entries(documents))
     writeFileSync(join(checkout, path), content);
   await git(['add', '.'], checkout);
-  await git(['commit', '-m', 'first'], checkout);
+  await git(['commit', '--no-gpg-sign', '-m', 'first'], checkout);
   const commit1 = await git(['rev-parse', 'HEAD'], checkout);
   writeFileSync(
     join(checkout, 'docs', 'guide.md'),
@@ -145,9 +145,12 @@ export async function createExternalGitFixture(
     'class Widget {\n  String widget() {\n    return "second";\n  }\n}\n',
   );
   await git(['add', '.'], checkout);
-  await git(['commit', '-m', 'second'], checkout);
+  await git(['commit', '--no-gpg-sign', '-m', 'second'], checkout);
   const commit2 = await git(['rev-parse', 'HEAD'], checkout);
-  await git(['tag', '-a', 'v2', '-m', 'annotated release'], checkout);
+  await git(
+    ['-c', 'tag.gpgSign=false', 'tag', '-a', 'v2', '-m', 'annotated release'],
+    checkout,
+  );
   await git(['clone', '--bare', checkout, bare]);
 
   const rawRequests = new Map<string, number>();

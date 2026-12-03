@@ -193,7 +193,7 @@ it('shows shared Markdown diffs and polls commits without expanding file access'
     markdown + '\nPrevious wording. [Previous source](../private.ts)\n',
   );
   git('add', 'lat.md/lat.md');
-  git('commit', '-qm', 'Baseline');
+  git('commit', '--no-gpg-sign', '-qm', 'Baseline');
   await write('lat.md/lat.md', markdown + '\nCurrent wording.\n');
   await write('lat.md/private.md', '# Private\n\nPRIVATE_CHANGED\n');
   await server.store.refresh([join(latDir, 'lat.md')]);
@@ -209,7 +209,7 @@ it('shows shared Markdown diffs and polls commits without expanding file access'
   expect(JSON.stringify(document)).not.toContain('PRIVATE_');
   expect((await get('/@ui/api/source?path=private.ts')).status).toBe(404);
   git('add', 'lat.md/lat.md');
-  git('commit', '-qm', 'Update published Markdown');
+  git('commit', '--no-gpg-sign', '-qm', 'Update published Markdown');
   await vi.waitFor(
     () => {
       expect(server.store.getIndex().git?.files).toEqual({});

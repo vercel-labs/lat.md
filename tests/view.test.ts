@@ -3324,7 +3324,11 @@ describe('lat ui git state', () => {
     });
     execFileSync('git', ['config', 'user.name', 'lat ui test'], { cwd: root });
     execFileSync('git', ['add', 'lat.md'], { cwd: root });
-    execFileSync('git', ['commit', '--quiet', '-m', 'baseline'], { cwd: root });
+    execFileSync(
+      'git',
+      ['commit', '--no-gpg-sign', '--quiet', '-m', 'baseline'],
+      { cwd: root },
+    );
 
     const gitView = await startViewServer(
       {
@@ -3367,9 +3371,13 @@ describe('lat ui git state', () => {
 
       const dirtyGeneration = gitView.store.snapshot.generation;
       execFileSync('git', ['add', 'lat.md'], { cwd: root });
-      execFileSync('git', ['commit', '--quiet', '-m', 'updated'], {
-        cwd: root,
-      });
+      execFileSync(
+        'git',
+        ['commit', '--no-gpg-sign', '--quiet', '-m', 'updated'],
+        {
+          cwd: root,
+        },
+      );
       await vi.waitFor(
         () => {
           expect(gitView.store.getIndex().git).toEqual({ files: {} });
@@ -3400,13 +3408,13 @@ describe('lat ui git state', () => {
     git('config', 'user.email', 'lat-ui@example.test');
     git('config', 'user.name', 'lat ui test');
     git('add', 'lat.md');
-    git('commit', '--quiet', '-m', 'baseline');
+    git('commit', '--no-gpg-sign', '--quiet', '-m', 'baseline');
     git('branch', 'trunk');
     writeFileSync(
       join(vault, 'lat.md'),
       '# Notes\n\nThe new paragraph keeps most of its words.\n',
     );
-    git('commit', '--quiet', '-am', 'feature change');
+    git('commit', '--no-gpg-sign', '--quiet', '-am', 'feature change');
 
     const context = { ...testContext(), projectRoot: root, latDir: vault };
     await expect(
@@ -3466,10 +3474,10 @@ describe('lat ui git state', () => {
     git('config', 'user.email', 'lat-ui@example.test');
     git('config', 'user.name', 'lat ui test');
     git('add', 'lat.md');
-    git('commit', '--quiet', '-m', 'baseline');
+    git('commit', '--no-gpg-sign', '--quiet', '-m', 'baseline');
     git('checkout', '--quiet', '-b', 'trunk');
     writeFileSync(join(vault, 'other.md'), '# Other\n\nTrunk-only text.\n');
-    git('commit', '--quiet', '-am', 'trunk change');
+    git('commit', '--no-gpg-sign', '--quiet', '-am', 'trunk change');
     git('checkout', '--quiet', '-b', 'feature', 'HEAD~1');
     writeFileSync(
       join(vault, 'lat.md'),
@@ -3477,7 +3485,7 @@ describe('lat ui git state', () => {
     );
     writeFileSync(join(vault, 'fresh.md'), '# Fresh\n\nA fresh document.\n');
     git('add', 'lat.md');
-    git('commit', '--quiet', '-m', 'feature change');
+    git('commit', '--no-gpg-sign', '--quiet', '-m', 'feature change');
 
     const context = { ...testContext(), projectRoot: root, latDir: vault };
     const readBuild = (output: string) => {

@@ -12,6 +12,8 @@ Shared patterns for writing and organizing tests in this project.
 
 **Error cases use `error-` prefix.** Test fixture directories that assert error behavior are named with an `error-` prefix (e.g. `error-broken-links`, `error-stale-index`). Success/happy-path fixtures use plain descriptive names (e.g. `valid-links`, `short-ref`).
 
+**Test commits are never signed.** Every test that creates a commit or annotated tag in a temporary repository disables signing explicitly (`git commit --no-gpg-sign`, `git -c tag.gpgSign=false tag`), so a developer's `commit.gpgSign` or `tag.gpgSign` setting can neither prompt for a key nor fail the suite.
+
 - [[section-parsing]] — Parsing markdown into hierarchical section trees
 - [[analysis-tests]] — AST-free file facts, executor equivalence, and request-scoped snapshot reuse
 - [[ref-extraction]] — Extracting wiki link references from markdown files
