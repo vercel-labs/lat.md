@@ -214,7 +214,7 @@ Sets up shared instructions and prompt plus completion hooks by default. The [[c
 
 - `AGENTS.md` — created in the shared step using marker-based append mode, preserving user content outside the managed markers. Init does not create or update `CLAUDE.md`; existing files are left untouched.
 - [[src/cli/init.ts#syncLatHooks]] refreshes Lat commands in `.claude/settings.json` while preserving unrelated commands and metadata, including mixed entries. The stable workflow installs both events; the commit-hooks experiment installs only prompt context. Both hooks call [[cli#hook]]:
-  - `UserPromptSubmit` → `lat hook claude UserPromptSubmit` — injects lat.md workflow reminders, auto-resolves `[[refs]]` in the prompt
+  - `UserPromptSubmit` → `lat hook claude UserPromptSubmit` — injects lat.md workflow reminders and size-capped search context for the prompt
   - `Stop` → `lat hook claude Stop` — reminds the agent to update `lat.md/` before finishing
 - `.claude/skills/lat-md/SKILL.md` — skill spec generated from `templates/skill/SKILL.md`. Teaches the agent how to author and maintain `lat.md/` files. Claude Code discovers it automatically from `.claude/skills/`.
 - `.claude` directory added to `.gitignore` (settings contain local absolute paths in hook commands)
@@ -388,7 +388,7 @@ Reads the hook input from stdin (Claude JSON with `user_prompt` or Codex JSON wi
 
 1. A directive to ALWAYS run `lat search` on the user's intent before starting work — even for seemingly straightforward tasks — because search may reveal critical design details, protocols, or constraints. Includes a hard gate: do not read files, write code, or run commands until search is done.
 2. A reminder that `lat.md/` must stay in sync with meaningful codebase state: update relevant current-state sections for implemented behavior, architecture, or test changes. Plans may be drafted in `lat.md/` alongside implementation, with the intent that by commit time they describe what was implemented. Otherwise, keep proposals, hypothetical designs, and future work outside `lat.md/` unless the user explicitly requests them there. Do not use `lat.md/` as a journal/changelog or grow it for insignificant details.
-3. Runs [[src/cli/search.ts#runPromptSearch]] on the user prompt, which keeps the index current without blocking the prompt on a full embed pass (see [[cli#hook#UserPromptSubmit#Prompt search index]]). Then [[packages/core/src/cli/section.ts#getSection]] + [[packages/core/src/cli/section.ts#formatSectionOutput]] on each result — the agent gets full section content with outgoing/incoming refs before it starts work. Gracefully degrades when nothing is indexed yet or the backend can't serve the index.
+3. Runs [[src/cli/search.ts#runPromptSearch]] on the user prompt, which keeps the index current without blocking the prompt on a full embed pass (see [[cli#hook#UserPromptSubmit#Prompt search index]]). Then [[src/cli/hook-context.ts#formatPromptSearchContext]] renders the matches as a compact, size-capped summary (see [[cli#hook#UserPromptSubmit#Prompt context budget]]) so the agent sees what is relevant before it starts work and reads the rest with `lat section`. Gracefully degrades when nothing is indexed yet or the backend can't serve the index.
 
 #### Prompt search index
 
@@ -399,6 +399,38 @@ Prompt hooks refresh an existing index inline when the change is small and build
 Without `search.db` (a fresh clone or linked worktree, each of which has its own `lat.md/.cache`), the hook injects no search results and never loads an embedder. [[src/search/background.ts#startBackgroundIndex]] then launches the current CLI as a detached `lat search` with no query, which builds the index with the usual backend selection. An over-budget change starts the same background update.
 
 Concurrent prompts start at most one build. The launcher first probes the writer lock without waiting and skips when a writer is active. It then claims [[src/search/background.ts#BACKGROUND_INDEX_MARKER]] in the cache directory by exclusive creation. [[src/search/cache.ts#writeIndex]] removes the claim after any successful index write. A failed build (rejected key, unsupported key, reindex required) leaves its claim, so retries wait out [[src/search/background.ts#BACKGROUND_INDEX_COOLDOWN_MS]] instead of spawning on every prompt. All failures stay silent: the prompt still receives its reminders and the agent can run `lat search` itself. Setting `_LAT_DISABLE_BACKGROUND_INDEX=1` stops the hook from launching builds.
+
+#### Prompt context budget
+
+Prompt hook search context is hook-only and bounded: broad sections stop crowding out specific ones, and every prompt pays a predictable cost. `lat section` CLI and MCP output stay complete.
+
+Full section output repeats every descendant's text and every backlink with code snippets, which reached 6–28 KB per prompt on this vault. Instead, [[src/cli/hook-context.ts#formatPromptSearchContext]]:
+
+- Orders matches with [[src/cli/hook-context.ts#preferSpecificMatches]]: a section whose descendant also matched moves behind all more specific matches, keeping search rank otherwise.
+- Renders each section's own body only (up to its first child heading), truncated to [[src/cli/prompt-context-settings.ts#PROMPT_SECTION_BODY_MAX_BYTES]] with a `lat section "<id>"` pointer, followed by its subsections as ids with overview paragraphs.
+- Lists subsections, outgoing links, and backlinks (Markdown sections and `@lat:` code locations, without snippets) up to [[src/cli/prompt-context-settings.ts#PROMPT_CONTEXT_MAX_LIST_ITEMS]] each, then an "and N more" line naming `lat section` or `lat refs`. Descendants' code references stay with the descendants.
+- Keeps the whole search context within [[src/cli/prompt-context-settings.ts#PROMPT_CONTEXT_MAX_BYTES]] (6 KB by default) by dropping whole lower-ranked sections that no longer fit and naming them in a closing note. Five default results at about 1.2 KB each fit, so the full hook payload with its guidance stays near 7 KB. A budget too small for even the header and omission note injects nothing.
+
+These are defaults; [[cli#hook#UserPromptSubmit#Prompt context settings]] can change each of them.
+
+#### Prompt context settings
+
+Projects and individual machines can tune the prompt hook's result count and size limits without code changes; unset keys keep the defaults.
+
+[[src/cli/prompt-context-settings.ts#readPromptContextSettings]] merges, key by key, the defaults in [[src/cli/prompt-context-settings.ts#DEFAULT_PROMPT_CONTEXT_LIMITS]], then `lat.prompt-context` in the `lat.md/lat.md` frontmatter (shared with the repository), then `prompt-context` in the gitignored `lat.md/config.local.yaml` (this machine only):
+
+```yaml
+---
+lat:
+  prompt-context:
+    max-results: 5           # search results requested; 0 disables prompt search
+    max-bytes: 6144          # whole injected search context; 0 injects nothing
+    section-max-bytes: 1200  # one section's own body
+    max-list-items: 5        # subsections, references, and backlinks per list
+---
+```
+
+Values are non-negative integers (`section-max-bytes` at least 1, `max-results` at most 50); unknown keys are rejected. The hook never fails on a bad setting: an invalid file contributes nothing, the remaining layers still apply, and the injected context starts with one `Ignoring invalid prompt hook setting in <file>: <reason>` line per rejected file so the agent can point it out.
 
 ### git-pre-commit
 

@@ -1,12 +1,12 @@
 import { execSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
-import { dirname, extname, join } from 'node:path';
+import { dirname, extname, join, relative } from 'node:path';
 import { findLatticeDir } from '@lat.md/core/project-discovery';
 import { plainStyler, type CmdContext } from '@lat.md/core/context';
 import { runPromptSearch } from './search.js';
 import { startBackgroundIndex } from '../search/background.js';
-import { DEFAULT_SEARCH_LIMIT } from '../search/search.js';
-import { getSection, formatSectionOutput } from '@lat.md/core/cli/section';
+import { readPromptContextSettings } from './prompt-context-settings.js';
+import { formatPromptSearchContext } from './hook-context.js';
 import {
   checkMd,
   checkCodeRefs,
@@ -74,6 +74,17 @@ export async function searchContextForPrompt(
   userPrompt: string,
   options: { startBackgroundIndex?: typeof startBackgroundIndex } = {},
 ): Promise<string | null> {
+  const settings = readPromptContextSettings(ctx.latDir);
+  const warnings = settings.errors.map(
+    (error) =>
+      `Ignoring invalid prompt hook setting in ${relative(ctx.projectRoot, error.file)}: ${error.message}`,
+  );
+  const withWarnings = (context: string | null) =>
+    warnings.length === 0
+      ? context
+      : [...warnings, ...(context ? ['', context] : [])].join('\n');
+  if (settings.limits.maxResults === 0) return withWarnings(null);
+
   let result;
   try {
     // Refresh an existing index incrementally within a small embedding budget,
@@ -83,13 +94,13 @@ export async function searchContextForPrompt(
     result = await runPromptSearch(
       ctx.latDir,
       userPrompt,
-      DEFAULT_SEARCH_LIMIT,
+      settings.limits.maxResults,
       { project: await commandProjectAnalysis(ctx) },
     );
   } catch {
     // No usable backend (e.g. reindex required, key rejected) — skip semantic
     // enrichment silently rather than blocking the user's prompt.
-    return null;
+    return withWarnings(null);
   }
   if (
     (result.index === 'missing' || result.index === 'deferred') &&
@@ -101,22 +112,13 @@ export async function searchContextForPrompt(
       // An unwritable cache only loses the refresh; the prompt continues.
     }
   }
-  if (result.matches.length === 0) return null;
-
-  const parts: string[] = [
-    `Search results for the user prompt (${result.matches.length} matches):`,
-    '',
-  ];
-
-  for (const match of result.matches) {
-    const sectionResult = await getSection(ctx, match.section.id);
-    if (sectionResult.kind === 'found') {
-      parts.push(formatSectionOutput(ctx, sectionResult));
-      parts.push('');
-    }
-  }
-
-  return parts.join('\n');
+  return withWarnings(
+    await formatPromptSearchContext(
+      ctx,
+      result.matches.map((match) => match.section),
+      settings.limits,
+    ),
+  );
 }
 
 async function handleUserPromptSubmit(): Promise<void> {
@@ -146,7 +148,7 @@ async function handleUserPromptSubmit(): Promise<void> {
   if (latDir && userPrompt) {
     const ctx = makeHookCtx(latDir);
 
-    // Search for relevant sections and include their full content
+    // Search for relevant sections and include a size-capped summary of them
     try {
       const searchContext = await searchContextForPrompt(ctx, userPrompt);
       if (searchContext) {

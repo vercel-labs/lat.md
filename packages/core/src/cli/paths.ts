@@ -63,13 +63,13 @@ export function pathsCommand(options: {
     entry(
       'Project config',
       join(latDir, 'lat.md'),
-      'Canonical external-source configuration in document frontmatter.',
+      'Canonical external-source and prompt-context configuration in document frontmatter.',
     );
     const localConfig = join(latDir, 'config.local.yaml');
     entry(
       'Local config',
       localConfig,
-      'Machine-local external-source checkout and commit overrides.',
+      'Machine-local external-source overrides and prompt-context settings.',
     );
     try {
       const local = existsSync(localConfig)
