@@ -89,6 +89,10 @@ Every generated Markdown instruction template passes local graph validation and 
 
 Claude-only setup creates shared instructions and Claude hooks and skills without generating CLAUDE.md. Re-running setup preserves existing CLAUDE.md content and keeps AGENTS.md unchanged when already current.
 
+### Search guidance needs no key
+
+Generated agent instructions say that `lat search` uses a bundled local model and needs no API key, and describe keys only for projects that opt into hosted embeddings, so agents do not tell users to get a key they do not need.
+
 ## Lat-owned build output ignore
 
 Initialization adds `.lat-build` to a Git project's root `.gitignore` while leaving platform-specific output to project configuration.

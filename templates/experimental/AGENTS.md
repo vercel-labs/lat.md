@@ -36,7 +36,7 @@ lat check                      # run full graph and documentation validation
 
 Run `lat --help` when in doubt about available commands or options.
 
-If `lat search` fails because no API key is configured, explain to the user that semantic search requires a key provided via `LAT_LLM_KEY` (direct value), `LAT_LLM_KEY_FILE` (path to key file), or `LAT_LLM_KEY_HELPER` (command that prints the key). Supported key prefixes: `sk-...` (OpenAI) or `vck_...` (Vercel). If the user doesn't want to set it up, use `lat locate` for direct lookups instead.
+`lat search` uses a bundled local model by default and needs no API key. A project can opt into hosted embeddings, which read a key from `LAT_LLM_KEY` (direct value), `LAT_LLM_KEY_FILE` (path to key file), or `LAT_LLM_KEY_HELPER` (command that prints the key); supported prefixes are `sk-...` (OpenAI) and `vck_...` (Vercel). If `lat search` reports a rejected key or asks for `lat reindex`, show the user its message: they can fix the key, or run `lat reindex --local` to switch to the local model. Until then, use `lat locate` for direct lookups.
 
 # Syntax primer
 

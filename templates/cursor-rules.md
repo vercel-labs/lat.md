@@ -31,7 +31,7 @@ You have access to the following MCP tools from the `lat` server:
 - **lat_check** — run full graph and documentation validation
 - **lat_refs** — find what references a section
 
-If `lat_search` fails because `LAT_LLM_KEY` is not set, explain to the user that semantic search requires an API key (`export LAT_LLM_KEY=sk-...` for OpenAI or `export LAT_LLM_KEY=vck_...` for Vercel). If the user doesn't want to set it up, use `lat_locate` for direct lookups instead.
+`lat_search` uses a bundled local model by default and needs no API key. A project can opt into hosted embeddings, which read a key from `LAT_LLM_KEY` (`sk-...` for OpenAI or `vck_...` for Vercel). If `lat_search` reports a rejected key or asks for `lat reindex`, show the user its message: they can fix the key, or run `lat reindex --local` to switch to the local model. Until then, use `lat_locate` for direct lookups.
 
 # Syntax primer
 
