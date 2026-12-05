@@ -95,6 +95,7 @@ vi.mock('../src/search/db.js', () => ({
 }));
 
 import { initCmd } from '../src/cli/init.js';
+import { findTemplatesDir } from '../src/cli/templates.js';
 import { readExperiments, writeExperiments } from '../src/cli/experiments.js';
 
 describe('generated Markdown templates', () => {
@@ -115,6 +116,23 @@ describe('generated Markdown templates', () => {
       );
       expect(analysis.diagnostics, name).toEqual([]);
       expect(content, name).not.toMatch(/lat(?: |_)expand/);
+    }
+  });
+
+  // @lat: [[init#Generated instructions#Search guidance needs no key]]
+  it('tells agents that search needs no key unless hosted embeddings are chosen', () => {
+    const dir = findTemplatesDir();
+    for (const name of [
+      'AGENTS.md',
+      'cursor-rules.md',
+      'experimental/AGENTS.md',
+      'experimental/cursor-rules.md',
+    ]) {
+      const content = readFileSync(join(dir, name), 'utf8');
+      expect(content, name).toContain('bundled local model');
+      expect(content, name).toContain('needs no API key');
+      expect(content, name).toContain('lat reindex --local');
+      expect(content, name).not.toMatch(/requires (?:an API )?key/);
     }
   });
 });
