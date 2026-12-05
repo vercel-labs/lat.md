@@ -38,6 +38,8 @@ Given a subdirectory index file that lists a file which does not exist on disk, 
 
 Given a checked directory containing an unreferenced file without a `.md` extension (e.g. `README`), `checkIndex` reports it as an error; non-Markdown files linked from vault Markdown are accepted as local resources.
 
+Root-level `vercel.json` and `vercel.toml` are accepted without links, while the same names in a subdirectory are still reported.
+
 ## Non-markdown files excluded from index listing
 
 Non-`.md` files do not appear in missing-entry suggestions or index snippets — only markdown files participate in index validation.

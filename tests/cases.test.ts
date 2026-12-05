@@ -2106,12 +2106,14 @@ describe('error-reserved-route', () => {
 
 describe('error-non-md-file', () => {
   // @lat: [[check-index#Detects non-markdown file]]
-  it('reports an unreferenced non-.md file but allows a linked resource', async () => {
+  it('reports an unreferenced non-.md file but allows linked resources and root Vercel config', async () => {
     const errors = await checkIndex(latDir('error-non-md-file'));
     const nonMd = errors.filter((e) => e.message.includes('not a .md file'));
-    expect(nonMd).toHaveLength(1);
-    expect(nonMd[0].message).toContain('README');
-    expect(nonMd[0].message).not.toContain('asset.svg');
+    expect(nonMd.map((e) => e.message.split('"')[1]).sort()).toEqual([
+      'README',
+      'sub/vercel.json',
+    ]);
+    expect(nonMd.map((e) => e.message).join('\n')).not.toContain('asset.svg');
   });
 
   // @lat: [[check-index#Non-markdown files excluded from index listing]]

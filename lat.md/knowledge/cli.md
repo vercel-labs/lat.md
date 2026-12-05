@@ -135,7 +135,7 @@ Each index file must contain a bullet list covering every visible file and subdi
 
 Four checks:
 
-1. **Non-markdown files** — any file without a `.md` extension is flagged as an error (only markdown belongs in the checked directory)
+1. **Non-markdown files** — any file without a `.md` extension is flagged as an error unless vault Markdown links to it as a local resource or it is one of the [[packages/core/src/cli/check.ts#ALLOWED_ROOT_CONFIG_FILES|root-level configuration files]] (`config.local.yaml`, `vercel.json`, `vercel.toml`)
 2. **Missing index file** — errors with a ready-to-copy bullet list snippet
 3. **Missing entries** — index file exists but doesn't list all visible entries
 4. **Stale entries** — index file lists an entry that doesn't exist on disk
