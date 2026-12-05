@@ -77,6 +77,26 @@ Canceling the command-style prompt leaves the previous selection untouched becau
 
 Malformed YAML, non-mapping configuration, and incorrectly typed preferences produce an actionable file-specific error without overwriting local configuration.
 
+## Unattended agent setup
+
+Coding agents and scripts run init without a terminal, so options answer its menus and init never overwrites a user's edit it cannot confirm.
+
+### Agents option sets up agents without a terminal
+
+`--agents` and `--command` replace the checklist and the command-style menu, so an unattended run sets up the named agents with the named command style, and does not store them as preferences.
+
+### Rejects unknown answers before changing anything
+
+An unknown agent ID, an empty agent list or an unknown command style fails before init creates `lat.md/` or edits `.gitignore`. Agent IDs are trimmed and deduplicated, and `none` selects no agents.
+
+### Names the agents option when no terminal can choose
+
+An unattended run without `--agents` sets up no agents and prints the `lat init --agents` command, naming the detected coding agent when there is one and the valid IDs otherwise.
+
+### Keeps edited generated files without a terminal
+
+A generated file the user edited stays as it is when no terminal can confirm replacing it.
+
 ## MCP registration
 
 Init merges MCP server registrations into agent configuration while preserving user settings.

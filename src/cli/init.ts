@@ -39,6 +39,7 @@ import { getLocalVersion, fetchLatestVersion } from '../version.js';
 import { selectMenu, type SelectOption } from '@lat.md/core/cli/select-menu';
 import { checklistMenu } from './checklist-menu.js';
 import {
+  isLatCommandStyle,
   readInitPreferences,
   writeInitPreferences,
   type EmbeddingBackend,
@@ -332,7 +333,61 @@ export type InitOptions = {
   experimental?: boolean;
   publishWorktreeDefaults?: boolean;
   fromWorktreeDefaults?: boolean;
+  /** Comma-separated agent IDs, or `none`, answering the agent checklist. */
+  agents?: string;
+  /** Answers the command-style menu: `local`, `global`, or `npx`. */
+  command?: string;
 };
+
+/**
+ * Parses `--agents`: comma-separated agent IDs, or `none` for no agents.
+ * Throws before init changes anything when an ID is unknown.
+ */
+export function parseAgentsOption(value: string): string[] {
+  const ids = value
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (ids.length === 1 && ids[0] === 'none') return [];
+  const known = agentChoices.map(({ value: id }) => id);
+  const unknown = ids.filter((id) => !known.includes(id));
+  if (ids.length === 0 || unknown.length > 0) {
+    throw new Error(
+      `--agents takes a comma-separated list of ${known.join(', ')}, or none` +
+        (unknown.length > 0 ? `; unknown: ${unknown.join(', ')}` : '') +
+        '. Nothing was changed.',
+    );
+  }
+  return [...new Set(ids)];
+}
+
+/** Agent IDs for the coding agents `@vercel/detect-agent` recognizes. */
+const DETECTED_AGENT_IDS: Partial<Record<string, string>> = {
+  claude: 'claude',
+  codex: 'codex',
+  cursor: 'cursor',
+  'cursor-cli': 'cursor',
+  opencode: 'opencode',
+};
+
+/**
+ * The agent ID for an agent name `@vercel/detect-agent` reports. It passes
+ * `AI_AGENT` through as the name, and Claude Code sets that to a versioned
+ * value such as `claude-code_2-1-325_agent`, so a known prefix also counts.
+ */
+export function agentIdForDetectedName(name: string): string | undefined {
+  return (
+    DETECTED_AGENT_IDS[name] ??
+    /^(claude|codex|cursor|opencode)(?:[-_]|$)/.exec(name)?.[1]
+  );
+}
+
+/** The agent ID of the coding agent running init, when it can be told. */
+export async function detectedAgentId(): Promise<string | undefined> {
+  const { determineAgent } = await import('@vercel/detect-agent');
+  const result = await determineAgent();
+  return result.isAgent ? agentIdForDetectedName(result.agent.name) : undefined;
+}
 
 export async function initCmd(
   targetDir?: string,
@@ -340,7 +395,12 @@ export async function initCmd(
 ): Promise<void> {
   const root = resolve(targetDir ?? process.cwd());
   if (options.fromWorktreeDefaults) {
-    if (options.experimental || options.publishWorktreeDefaults) {
+    if (
+      options.experimental ||
+      options.publishWorktreeDefaults ||
+      options.agents !== undefined ||
+      options.command !== undefined
+    ) {
       throw new Error(
         '--from-worktree-defaults applies an existing setup. Run the other init options separately.',
       );
@@ -349,6 +409,17 @@ export async function initCmd(
     process.exitCode = await applyWorktreeDefaults(root);
     return;
   }
+  // Check the answers given as options before init changes anything.
+  const requestedAgents =
+    options.agents === undefined
+      ? undefined
+      : parseAgentsOption(options.agents);
+  if (options.command !== undefined && !isLatCommandStyle(options.command)) {
+    throw new Error(
+      '--command takes local, global, or npx. Nothing was changed.',
+    );
+  }
+  const requestedCommand = options.command as LatCommandStyle | undefined;
   console.log(styleText('cyan', readLogo()));
   // Upfront version check — let the user upgrade before proceeding
   process.stdout.write(styleText('dim', 'Checking latest version...'));
@@ -390,8 +461,10 @@ export async function initCmd(
   // corrupting its internal state and causing rl.question() to hang/exit.
   let rl: ReturnType<typeof createInterface> | null = null;
 
+  // Without a terminal nobody can confirm replacing a generated file the
+  // user edited, so the edit stays.
   const ask = async (message: string): Promise<boolean> => {
-    if (!rl) return true;
+    if (!rl) return false;
     return confirm(rl, message);
   };
 
@@ -499,17 +572,30 @@ export async function initCmd(
     // Step 3: Which coding agents do you use? (interactive select menu)
     console.log('');
 
-    const selectedAgents = await checklistMenu(
-      agentChoices,
-      'Which coding agents do you use?',
-      preferences.agents ?? [],
-    );
+    let selectedAgents: string[];
+    if (requestedAgents) {
+      selectedAgents = requestedAgents;
+      const labels = agentChoices
+        .filter(({ value }) => selectedAgents.includes(value))
+        .map(({ label }) => label);
+      console.log(
+        'Agents from --agents: ' +
+          (labels.length > 0 ? labels.join(', ') : styleText('dim', 'none')),
+      );
+    } else {
+      selectedAgents = await checklistMenu(
+        agentChoices,
+        'Which coding agents do you use?',
+        preferences.agents ?? [],
+      );
+    }
 
     const anySelected = selectedAgents.length > 0;
 
     // Step 4: How should agents run lat?
-    let commandStyle: LatCommandStyle = preferences.command ?? 'local';
-    if (anySelected && interactive) {
+    let commandStyle: LatCommandStyle =
+      requestedCommand ?? preferences.command ?? 'local';
+    if (anySelected && interactive && !requestedCommand) {
       console.log('');
       const localBin = resolveLatBin();
       const styleOptions: SelectOption[] = [
@@ -618,6 +704,26 @@ export async function initCmd(
 
     if (!anySelected) {
       console.log('');
+      if (!interactive && !requestedAgents) {
+        const detected = await detectedAgentId();
+        const label = agentChoices.find(
+          ({ value }) => value === detected,
+        )?.label;
+        console.log(
+          styleText(
+            'dim',
+            'No terminal to choose coding agents, so none were set up. Run',
+          ) +
+            ` lat init --agents ${detected ?? '<ids>'} ` +
+            styleText(
+              'dim',
+              label
+                ? `to set up ${label}.`
+                : `with any of ${agentChoices.map(({ value }) => value).join(', ')}.`,
+            ),
+        );
+        return;
+      }
       console.log(
         styleText('dim', 'No agents selected. You can re-run') +
           ' lat init ' +

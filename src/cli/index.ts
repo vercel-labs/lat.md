@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { Command, InvalidArgumentError } from 'commander';
+import { Command, InvalidArgumentError, Option } from 'commander';
 import { createCli, handleResult, packageVersion } from '@lat.md/core/cli';
 import { resolveContext } from '@lat.md/core/cli/context';
 import {
@@ -285,12 +285,29 @@ program
     '--from-worktree-defaults',
     'apply saved setup to an existing linked worktree',
   )
+  .option(
+    '--agents <ids>',
+    'set up these coding agents without the checklist: comma-separated IDs (claude, codex, cursor, copilot, opencode, pi), or none',
+  )
+  .addOption(
+    new Option(
+      '--command <style>',
+      'how agents run lat, without the menu',
+    ).choices(['global', 'local', 'npx']),
+  )
   .action(
     async (
       dir: string | undefined,
       options: import('./init.js').InitOptions,
     ) => {
-      const { initCmd } = await import('./init.js');
+      const { initCmd, parseAgentsOption } = await import('./init.js');
+      if (options.agents !== undefined) {
+        try {
+          parseAgentsOption(options.agents);
+        } catch (error) {
+          program.error((error as Error).message);
+        }
+      }
       await initCmd(dir, options);
     },
   );

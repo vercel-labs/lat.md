@@ -94,7 +94,7 @@ vi.mock('../src/search/db.js', () => ({
   openDb,
 }));
 
-import { initCmd } from '../src/cli/init.js';
+import { initCmd, parseAgentsOption } from '../src/cli/init.js';
 import { readExperiments, writeExperiments } from '../src/cli/experiments.js';
 
 describe('generated Markdown templates', () => {
@@ -311,6 +311,104 @@ describe('lat init embedding setup', () => {
 
     expect(readFileSync(path, 'utf8')).toBe(original);
     expect(existsSync(join(root, '.codex'))).toBe(false);
+  });
+
+  // @lat: [[init#Unattended agent setup#Agents option sets up agents without a terminal]]
+  it('sets up the agents --agents names without a terminal, without saving them', async () => {
+    createLatDir();
+
+    await initCmd(root, { agents: 'claude', command: 'global' });
+
+    expect(checklistMenu).not.toHaveBeenCalled();
+    expect(selectMenu).not.toHaveBeenCalled();
+    expect(existsSync(join(root, '.claude/skills/lat-md/SKILL.md'))).toBe(true);
+    const settings = JSON.parse(
+      readFileSync(join(root, '.claude/settings.json'), 'utf8'),
+    );
+    const command: string = settings.hooks.UserPromptSubmit[0].hooks[0].command;
+    expect(command).toBe('lat hook claude UserPromptSubmit');
+    expect(existsSync(join(latDir(), 'config.local.yaml'))).toBe(false);
+  });
+
+  // @lat: [[init#Unattended agent setup#Rejects unknown answers before changing anything]]
+  it('rejects unknown --agents and --command values before changing anything', async () => {
+    expect(parseAgentsOption(' codex, claude ,codex')).toEqual([
+      'codex',
+      'claude',
+    ]);
+    expect(parseAgentsOption('none')).toEqual([]);
+
+    await expect(initCmd(root, { agents: 'claude,emacs' })).rejects.toThrow(
+      'unknown: emacs',
+    );
+    await expect(initCmd(root, { agents: ',' })).rejects.toThrow('--agents');
+    await expect(initCmd(root, { command: 'docker' })).rejects.toThrow(
+      '--command',
+    );
+    expect(existsSync(latDir())).toBe(false);
+    expect(existsSync(join(root, '.gitignore'))).toBe(false);
+  });
+
+  // @lat: [[init#Unattended agent setup#Names the agents option when no terminal can choose]]
+  it('names --agents and the detected agent when no terminal can choose agents', async () => {
+    createLatDir();
+    for (const name of [
+      'AI_AGENT',
+      'ANTIGRAVITY_AGENT',
+      'AUGMENT_AGENT',
+      'CLAUDECODE',
+      'CLAUDE_CODE',
+      'CLAUDE_CODE_IS_COWORK',
+      'CODEX_CI',
+      'CODEX_SANDBOX',
+      'CODEX_THREAD_ID',
+      'COPILOT_ALLOW_ALL',
+      'COPILOT_GITHUB_TOKEN',
+      'COPILOT_MODEL',
+      'CURSOR_AGENT',
+      'CURSOR_EXTENSION_HOST_ROLE',
+      'CURSOR_TRACE_ID',
+      'GEMINI_CLI',
+      'OPENCODE',
+      'OPENCODE_CLIENT',
+      'REPL_ID',
+    ]) {
+      vi.stubEnv(name, '');
+    }
+    const output = () => vi.mocked(console.log).mock.calls.flat().join('\n');
+    try {
+      vi.stubEnv('CLAUDECODE', '1');
+      await initCmd(root);
+      expect(output()).toContain('lat init --agents claude');
+      expect(output()).toContain('Claude Code');
+      expect(existsSync(join(root, '.claude'))).toBe(false);
+
+      // Claude Code also sets AI_AGENT, which the detector reports verbatim.
+      vi.stubEnv('AI_AGENT', 'claude-code_2-1-325_agent');
+      vi.mocked(console.log).mockClear();
+      await initCmd(root);
+      expect(output()).toContain('lat init --agents claude');
+
+      vi.stubEnv('AI_AGENT', '');
+      vi.stubEnv('CLAUDECODE', '');
+      vi.mocked(console.log).mockClear();
+      await initCmd(root);
+      expect(output()).toContain('lat init --agents <ids>');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  // @lat: [[init#Unattended agent setup#Keeps edited generated files without a terminal]]
+  it('keeps a generated file the user edited when no terminal can confirm replacing it', async () => {
+    createLatDir();
+    await initCmd(root, { agents: 'claude', command: 'global' });
+    const skill = join(root, '.claude/skills/lat-md/SKILL.md');
+    writeFileSync(skill, 'My own notes\n');
+
+    await initCmd(root, { agents: 'claude', command: 'global' });
+
+    expect(readFileSync(skill, 'utf8')).toBe('My own notes\n');
   });
 
   // @lat: [[init#Agent preferences#Aborted setup preserves preferences]]
