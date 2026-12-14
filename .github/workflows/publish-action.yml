@@ -18,9 +18,11 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: pnpm
@@ -28,17 +30,20 @@ jobs:
       - run: pnpm --dir packages/core install --ignore-workspace --frozen-lockfile --ignore-scripts
       - run: pnpm build:action-test
       - run: pnpm test:action
-      - uses: ./
+      - uses: $/
   publish:
     needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Publish minimal action snapshot and tags
         env:
           ACTION_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$ACTION_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Expected version X.Y.Z'; exit 1; }
           immutable="check-v$ACTION_VERSION"
@@ -59,4 +64,4 @@ jobs:
           git commit -m "Check action $ACTION_VERSION from $source_commit"
           git tag "$immutable"
           git tag -f "$major"
-          git push --atomic origin "refs/tags/$immutable" "+refs/tags/$major"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push --atomic origin "refs/tags/$immutable" "+refs/tags/$major"

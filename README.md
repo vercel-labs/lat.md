@@ -61,16 +61,18 @@ jobs:
   docs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: vercel-labs/lat.md@action-v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: vercel-labs/lat.md@check-v1
         with:
           working-directory: .
           profile: 'false'
 ```
 
-The Action includes its checker and parser assets. No Node setup, npm install, project build, or embedding credentials are needed. Validation errors fail the job. Use an immutable `action-vX.Y.Z` tag or commit SHA to pin a release.
+The action sets up Node and installs the published core checker from npm on each run. No separate Node setup, project dependency installation, project build, or embedding credentials are needed. Validation errors fail the job. Once released, pin the action to a commit SHA and select an exact core version when you need controlled upgrades.
 
-Maintainers build and test the artifact with `pnpm build:action` and `pnpm test:action`. The **Publish check action** workflow tests the artifact across Linux, Windows, and macOS before publishing dedicated Action tags. Source branches lack the generated runtime; invoke a released Action tag.
+Maintainers test the action with `pnpm build:action-test` and `pnpm test:action`. The **Publish check action** workflow tests on Linux, Windows, and macOS before publishing dedicated action tags.
 
 ## How it works
 

@@ -115,6 +115,8 @@ CI (`.github/workflows/ci.yml`) runs the full `pnpm buildall` + `vitest` suite o
 
 The separate graph-validation workflow installs and builds the workspace, then runs `lat check` through the checkout's built CLI. This lets unreleased parser and validation behavior verify the repository without third-party actions or the last npm release.
 
+[[.github/workflows/actions-security.yml]] verifies the GitHub Actions lockfile and audits workflows and the published composite action with zizmor. Dependabot updates pinned action dependencies; regenerate the lockfile with `gh actions-lock --no-narrow` after changing workflow actions to retain SHA-pinned references.
+
 Cross-platform correctness relies on two conventions: stored paths are always POSIX ([[packages/core/src/path.ts#toPosix]]), and a repo-root `.gitattributes` (`eol=lf`) keeps Windows checkouts from rewriting line endings and breaking the markdown roundtrip. Functional init tests run the built CLI and database seeding in child processes so native database handles close before temp cleanup. Lower-level tests that retain handles or spawn a fake `git` use [[tests/util.ts#rmDirBestEffort]].
 
 ### Release automation tests
@@ -202,7 +204,7 @@ To block merges, configure GitHub's branch rules to require the `Changesets` che
 
 GitHub Actions workflow at `.github/workflows/publish.yml`. Runs on every push to `main`:
 
-1. **Set up the toolchain** — Node 22 + pnpm and a Rust toolchain with the `wasm32-unknown-unknown` target. `pnpm buildall` installs the Cargo-locked `wasm-bindgen-cli` into the project. The workflow also installs ripgrep so both scan paths are exercised
+1. **Set up the toolchain** — Node 24 + pnpm and a Rust toolchain with the `wasm32-unknown-unknown` target. `pnpm buildall` installs the Cargo-locked `wasm-bindgen-cli` into the project. The workflow also installs ripgrep so both scan paths are exercised
 2. **Build and test** — `pnpm install --frozen-lockfile`, then `pnpm buildall` (builds the shared server, WASM engine, fp16 weights, and top-level `lat`), then `pnpm vitest run`
 3. **Publish changed packages** — a `publish_if_new` shell helper publishes each package **in dependency order** (`packages/core` → `packages/embed-minilm-fp16` → `packages/embed` → `packages/stemmer` → `packages/server` → root `.`), skipping any whose `version` is already on npm (checked via `npm view <name>@<version>`). Each publishes with `pnpm publish --provenance --access public --no-git-checks`. Because `workspace:*` is rewritten at publish time, publishing the leaf packages first guarantees the root's rewritten pins already resolve on npm
 4. **Create GitHub release** — if a `vX.Y.Z` tag/release for the root version does not yet exist, creates one with auto-generated notes
